@@ -1,0 +1,21 @@
+{
+  "name": "Чтение Библии — Свет Евангелия",
+  "short_name": "Библия 1.5г",
+  "description": "План чтения Библии за 1,5 года с аудиозаписями размышлений перед чтением",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#fdfbf7",
+  "theme_color": "#b45309",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

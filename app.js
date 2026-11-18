@@ -1,0 +1,912 @@
+/**
+ * Логика приложения «Чтение Библии за 1,5 года»
+ * Церковь «Свет Евангелия»
+ * График: 549 дней со стартом 1 декабря 2026 г.
+ */
+
+(function () {
+  // Ключи локального хранилища
+  const STORAGE_KEY_PROGRESS = "svet_evangeliya_read_days";
+  const STORAGE_KEY_THEME = "svet_evangeliya_theme";
+  const STORAGE_KEY_FONT_SIZE = "svet_evangeliya_font_size";
+  const STORAGE_KEY_START_DATE = "svet_evangeliya_start_date";
+  const STORAGE_KEY_HIGHLIGHTS = "svet_evangeliya_highlights";
+  const STORAGE_KEY_GOOGLE_SCRIPT = "svet_evangeliya_google_script_url";
+  const STORAGE_PREFIX_NOTES = "svet_evangeliya_note_day_";
+  const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
+
+  const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
+
+  // Парсинг даты в локальном времени без сдвига часовых поясов
+  function parseLocalDate(dateStr) {
+    if (!dateStr) return new Date(2026, 11, 1);
+    const parts = dateStr.split("-").map(Number);
+    if (parts.length === 3) {
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+    return new Date(dateStr);
+  }
+
+  // Состояние
+  let readDays = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY_PROGRESS) || "[]"));
+  let verseHighlights = JSON.parse(localStorage.getItem(STORAGE_KEY_HIGHLIGHTS) || "{}");
+  let currentTheme = localStorage.getItem(STORAGE_KEY_THEME) || "light";
+  let fontSizes = [15, 17, 19];
+  let currentFontIndex = parseInt(localStorage.getItem(STORAGE_KEY_FONT_SIZE) || "1", 10);
+  let playbackSpeeds = [1.0, 1.25, 1.5, 2.0];
+  let speedIndex = 0;
+
+  // Стартовая дата: гарантируем старт строго с 1 декабря 2026 г.
+  let savedStartDate = localStorage.getItem(STORAGE_KEY_START_DATE);
+  if (!savedStartDate || savedStartDate < "2026-12-01") {
+    savedStartDate = DEFAULT_START_DATE;
+    localStorage.setItem(STORAGE_KEY_START_DATE, savedStartDate);
+  }
+
+  // Кеш загруженных глав Библии
+  const chapterCache = {};
+
+  // Расчёт сегодняшнего дня по дате
+  function calculateTodayDayId() {
+    const start = parseLocalDate(savedStartDate);
+    const now = new Date();
+    start.setHours(0, 0, 0, 0);
+    now.setHours(0, 0, 0, 0);
+
+    const diffTime = now.getTime() - start.getTime();
+    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+    if (diffDays < 1) return 1; // До старта марафона (1 декабря) открываем 1-й день
+    if (diffDays > BIBLE_PLAN.length) return BIBLE_PLAN.length;
+    return diffDays;
+  }
+
+  let currentDayId = calculateTodayDayId();
+
+  // Элементы DOM
+  const dayBadge = document.getElementById("dayBadge");
+  const dayDate = document.getElementById("dayDate");
+  const readingTitle = document.getElementById("readingTitle");
+  const readingLinksContainer = document.getElementById("readingLinksContainer");
+  const keyVerseText = document.getElementById("keyVerseText");
+  const keyVerseRef = document.getElementById("keyVerseRef");
+  const audioTitle = document.getElementById("audioTitle");
+  const audioSpeaker = document.getElementById("audioSpeaker");
+  const contextBody = document.getElementById("contextBody");
+  const questionsList = document.getElementById("questionsList");
+
+  // Читалка
+  const btnToggleReader = document.getElementById("btnToggleReader");
+  const btnToggleReaderText = document.getElementById("btnToggleReaderText");
+  const btnCloseReader = document.getElementById("btnCloseReader");
+  const bibleReaderBox = document.getElementById("bibleReaderBox");
+  const readerPassageTitle = document.getElementById("readerPassageTitle");
+  const readerContent = document.getElementById("readerContent");
+  const versePopover = document.getElementById("versePopover");
+  let activeVerseEl = null;
+
+  // Ответы на вопросы (сворачиваемая строка)
+  const answersAccordion = document.getElementById("answersAccordion");
+  const answersCountBadge = document.getElementById("answersCountBadge");
+  const answersBody = document.getElementById("answersBody");
+
+  // Заметки и вопросы
+  const userNotesInput = document.getElementById("userNotesInput");
+  const notesSaveIndicator = document.getElementById("notesSaveIndicator");
+  const userQuestionsInput = document.getElementById("userQuestionsInput");
+  const questionsSaveIndicator = document.getElementById("questionsSaveIndicator");
+  const btnAskPastor = document.getElementById("btnAskPastor");
+  const askPastorModal = document.getElementById("askPastorModal");
+  const btnCloseAskPastor = document.getElementById("btnCloseAskPastor");
+  const preparedQuestionPreview = document.getElementById("preparedQuestionPreview");
+  const authorNameInput = document.getElementById("authorNameInput");
+  const questionTextEdit = document.getElementById("questionTextEdit");
+  const btnSendToGoogleSheet = document.getElementById("btnSendToGoogleSheet");
+  const sheetStatusBox = document.getElementById("sheetStatusBox");
+  const btnCopyQuestion = document.getElementById("btnCopyQuestion");
+  const btnTgQuestion = document.getElementById("btnTgQuestion");
+  const btnVkQuestion = document.getElementById("btnVkQuestion");
+  const googleScriptUrlInput = document.getElementById("googleScriptUrlInput");
+
+  // Кнопки дня
+  const btnMarkRead = document.getElementById("btnMarkRead");
+  const markReadIcon = document.getElementById("markReadIcon");
+  const markReadText = document.getElementById("markReadText");
+  const btnPrevDay = document.getElementById("btnPrevDay");
+  const btnNextDay = document.getElementById("btnNextDay");
+  const btnToday = document.getElementById("btnToday");
+
+  // Прогресс бар
+  const completedCount = document.getElementById("completedCount");
+  const totalDaysCount = document.getElementById("totalDaysCount");
+  const completedPercent = document.getElementById("completedPercent");
+  const progressFill = document.getElementById("progressFill");
+
+  // Плеер
+  const audioElement = document.getElementById("audioElement");
+  const btnPlayPause = document.getElementById("btnPlayPause");
+  const playIcon = document.getElementById("playIcon");
+  const pauseIcon = document.getElementById("pauseIcon");
+  const audioScrubber = document.getElementById("audioScrubber");
+  const currentTimeSpan = document.getElementById("currentTime");
+  const durationTimeSpan = document.getElementById("durationTime");
+  const btnRewind = document.getElementById("btnRewind");
+  const btnForward = document.getElementById("btnForward");
+  const btnSpeed = document.getElementById("btnSpeed");
+
+  // Модальные окна
+  const archiveModal = document.getElementById("archiveModal");
+  const btnOpenArchive = document.getElementById("btnOpenArchive");
+  const btnCloseArchive = document.getElementById("btnCloseArchive");
+  const archiveSearch = document.getElementById("archiveSearch");
+  const daysGridContainer = document.getElementById("daysGridContainer");
+
+  const settingsModal = document.getElementById("settingsModal");
+  const btnOpenSettings = document.getElementById("btnOpenSettings");
+  const btnCloseSettings = document.getElementById("btnCloseSettings");
+  const startDateInput = document.getElementById("startDateInput");
+  const btnResetProgress = document.getElementById("btnResetProgress");
+
+  const btnThemeToggle = document.getElementById("btnThemeToggle");
+  const btnFontSize = document.getElementById("btnFontSize");
+  const toastMessage = document.getElementById("toastMessage");
+
+  // Применение темы
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    btnThemeToggle.textContent = theme === "dark" ? "☀️" : "🌙";
+    localStorage.setItem(STORAGE_KEY_THEME, theme);
+  }
+
+  // Применение размера шрифта
+  function applyFontSize(index) {
+    const size = fontSizes[index];
+    document.documentElement.style.setProperty("--font-size-base", size + "px");
+    localStorage.setItem(STORAGE_KEY_FONT_SIZE, index.toString());
+  }
+
+  // Всплывающее уведомление
+  function showToast(text) {
+    toastMessage.textContent = text;
+    toastMessage.classList.add("show");
+    setTimeout(() => {
+      toastMessage.classList.remove("show");
+    }, 2400);
+  }
+
+  // Форматирование времени
+  function formatTime(seconds) {
+    if (isNaN(seconds) || seconds < 0) return "0:00";
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+  }
+
+  // Расчёт календарной даты
+  function getDateForDay(dayId) {
+    const start = parseLocalDate(savedStartDate);
+    start.setDate(start.getDate() + (dayId - 1));
+    return start.toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+  }
+
+  // Обновление общего прогресса
+  function updateOverallProgress() {
+    const total = BIBLE_PLAN.length;
+    const count = readDays.size;
+    const percent = Math.round((count / total) * 100);
+
+    completedCount.textContent = count;
+    totalDaysCount.textContent = total;
+    completedPercent.textContent = percent + "%";
+    progressFill.style.width = percent + "%";
+  }
+
+  // Рендер конкретного дня
+  function renderDay(dayId) {
+    const dayData = BIBLE_PLAN.find((d) => d.id === dayId);
+    if (!dayData) return;
+
+    currentDayId = dayId;
+
+    // Шапка дня
+    dayBadge.textContent = `День ${dayData.id} из ${BIBLE_PLAN.length}`;
+    dayDate.textContent = getDateForDay(dayData.id);
+
+    // Чтение
+    readingTitle.textContent = dayData.reading;
+    readerPassageTitle.textContent = `Текст: ${dayData.reading}`;
+
+    // Ссылки
+    readingLinksContainer.innerHTML = "";
+    if (dayData.links && dayData.links.length > 0) {
+      dayData.links.forEach((link) => {
+        const a = document.createElement("a");
+        a.href = link.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.className = "reading-link-pill";
+        a.innerHTML = `↗ ${link.title}`;
+        readingLinksContainer.appendChild(a);
+      });
+    }
+
+    // Закрываем читалку при смене дня
+    closeReader();
+
+    // Ключевой стих
+    if (dayData.keyVerse) {
+      keyVerseText.textContent = `«${dayData.keyVerse.text}»`;
+      keyVerseRef.textContent = dayData.keyVerse.ref;
+    } else {
+      keyVerseText.textContent = `«Слово Твоё — светильник ноге моей и свет стезе моей.»`;
+      keyVerseRef.textContent = `Псалом 118:105`;
+    }
+
+    // Аудио мета
+    audioTitle.textContent = dayData.audio.title;
+    audioSpeaker.textContent = dayData.audio.duration ? `Аудиозапись • ${dayData.audio.duration}` : "Аудиозапись";
+
+    // Перезагрузка аудио
+    audioElement.pause();
+    setIsPlaying(false);
+    audioElement.src = dayData.audio.src;
+    currentTimeSpan.textContent = "0:00";
+    durationTimeSpan.textContent = dayData.audio.duration || "0:00";
+    audioScrubber.value = 0;
+
+    // Контекст и вопросы
+    contextBody.textContent = dayData.context;
+    questionsList.innerHTML = "";
+    dayData.questions.forEach((q, idx) => {
+      const li = document.createElement("li");
+      li.className = "question-item";
+      li.innerHTML = `<span class="question-num">${idx + 1}</span>${q}`;
+      questionsList.appendChild(li);
+    });
+
+    // Загрузка сохранённых заметок пользователя
+    userNotesInput.value = localStorage.getItem(STORAGE_PREFIX_NOTES + dayId) || "";
+    notesSaveIndicator.textContent = userNotesInput.value ? "✓ Сохранено" : "";
+
+    // Загрузка сохранённых вопросов пользователя
+    userQuestionsInput.value = localStorage.getItem(STORAGE_PREFIX_QUESTIONS + dayId) || "";
+    questionsSaveIndicator.textContent = userQuestionsInput.value ? "✓ Сохранено" : "";
+
+    // Отрисовка сворачиваемой строки ответов на вопросы
+    renderAnswers(dayData);
+
+    // Состояние кнопки прочитано
+    updateReadButtonState();
+
+    // Навигация
+    btnPrevDay.disabled = dayId <= 1;
+    btnNextDay.disabled = dayId >= BIBLE_PLAN.length;
+
+    // Скрыть поповер стиха
+    hideVersePopover();
+  }
+
+  // Обновление состояния кнопки «Прочитано»
+  function updateReadButtonState() {
+    const isRead = readDays.has(currentDayId);
+    if (isRead) {
+      btnMarkRead.classList.add("is-read");
+      markReadIcon.textContent = "✓";
+      markReadText.textContent = "Прочитано! Нажмите, чтобы отменить";
+    } else {
+      btnMarkRead.classList.remove("is-read");
+      markReadIcon.textContent = "○";
+      markReadText.textContent = "Отметить этот день как прочитанный";
+    }
+  }
+
+  // Клик по «Прочитано»
+  btnMarkRead.addEventListener("click", () => {
+    if (readDays.has(currentDayId)) {
+      readDays.delete(currentDayId);
+      showToast("Отметка снята");
+    } else {
+      readDays.add(currentDayId);
+      showToast("🎉 Отлично! День отмечен как прочитанный");
+    }
+    localStorage.setItem(STORAGE_KEY_PROGRESS, JSON.stringify(Array.from(readDays)));
+    updateReadButtonState();
+    updateOverallProgress();
+    renderArchiveGrid();
+  });
+
+  // Автосохранение заметок пользователя
+  let notesTimer = null;
+  userNotesInput.addEventListener("input", () => {
+    notesSaveIndicator.textContent = "Сохранение...";
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(() => {
+      localStorage.setItem(STORAGE_PREFIX_NOTES + currentDayId, userNotesInput.value);
+      notesSaveIndicator.textContent = "✓ Сохранено";
+    }, 400);
+  });
+
+  // Автосохранение вопросов пользователя
+  let questionsTimer = null;
+  userQuestionsInput.addEventListener("input", () => {
+    questionsSaveIndicator.textContent = "Сохранение...";
+    clearTimeout(questionsTimer);
+    questionsTimer = setTimeout(() => {
+      localStorage.setItem(STORAGE_PREFIX_QUESTIONS + currentDayId, userQuestionsInput.value);
+      questionsSaveIndicator.textContent = "✓ Сохранено";
+    }, 400);
+  });
+
+  // Отрисовка сворачиваемой строки ответов на вопросы
+  function renderAnswers(dayData) {
+    const answers = dayData.answers || [];
+    const count = answers.length;
+    let countWord = "ответов";
+    if (count === 1) countWord = "ответ";
+    else if (count >= 2 && count <= 4) countWord = "ответа";
+
+    answersCountBadge.textContent = `${count} ${countWord}`;
+
+    if (count > 0) {
+      answersCountBadge.classList.add("has-answers");
+      let html = "";
+      answers.forEach((item) => {
+        html += `
+          <div class="qa-card">
+            <div class="qa-question">❓ ${item.question}</div>
+            <div class="qa-answer">💡 ${item.answer}</div>
+          </div>
+        `;
+      });
+      answersBody.innerHTML = html;
+    } else {
+      answersCountBadge.classList.remove("has-answers");
+      answersBody.innerHTML = `
+        <div class="qa-empty">
+          Ответов на вопросы к этому отрывку пока нет.<br>
+          Вы можете отправить свой вопрос ниже, и ответ появится здесь.
+        </div>
+      `;
+    }
+    answersAccordion.open = false; // закрыто по умолчанию
+  }
+
+  // Модалка «Отправить вопрос»
+  btnAskPastor.addEventListener("click", () => {
+    const dayData = BIBLE_PLAN.find((d) => d.id === currentDayId);
+    const questionText = userQuestionsInput.value.trim();
+
+    preparedQuestionPreview.innerHTML = `
+      <strong>День ${currentDayId} (${dayData.reading})</strong>
+    `;
+
+    questionTextEdit.value = questionText;
+    authorNameInput.value = "";
+    sheetStatusBox.style.display = "none";
+    sheetStatusBox.className = "send-status-box";
+    btnSendToGoogleSheet.disabled = false;
+    btnSendToGoogleSheet.innerHTML = "<span>📤</span><span>Отправить в Google Таблицу</span>";
+
+    const fullMessage = `Мир вам! Вопрос по чтению Библии (День ${currentDayId}, ${dayData.reading}):\n\n"${questionText}"`;
+    const encoded = encodeURIComponent(fullMessage);
+    btnTgQuestion.href = `https://t.me/share/url?url=&text=${encoded}`;
+    btnVkQuestion.href = `https://vk.com/share.php?comment=${encoded}`;
+
+    askPastorModal.classList.add("open");
+    if (!questionText) {
+      questionTextEdit.focus();
+    } else {
+      authorNameInput.focus();
+    }
+  });
+
+  // Отправка вопроса в Google Таблицу
+  btnSendToGoogleSheet.addEventListener("click", () => {
+    const dayData = BIBLE_PLAN.find((d) => d.id === currentDayId);
+    const questionText = questionTextEdit.value.trim();
+    const authorName = authorNameInput.value.trim() || "Анонимно";
+
+    if (!questionText) {
+      showToast("Пожалуйста, напишите ваш вопрос");
+      questionTextEdit.focus();
+      return;
+    }
+
+    const scriptUrl = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT);
+
+    if (!scriptUrl) {
+      // Скрипт ещё не настроен — копируем и подсказываем
+      sheetStatusBox.className = "send-status-box error";
+      sheetStatusBox.innerHTML = `
+        ⚠️ <strong>Google Таблица ещё не подключена.</strong><br>
+        Текст вопроса скопирован в буфер обмена! Чтобы отправлять вопросы напрямую в таблицу, укажите ссылку на Apps Script в <strong>Настройках (⚙️)</strong>.
+      `;
+      sheetStatusBox.style.display = "block";
+      navigator.clipboard.writeText(`Вопрос к Дню ${currentDayId} (${dayData.reading}) [${authorName}]: ${questionText}`);
+      return;
+    }
+
+    btnSendToGoogleSheet.disabled = true;
+    btnSendToGoogleSheet.innerHTML = "<span>⏳</span><span>Отправка...</span>";
+
+    fetch(scriptUrl, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        timestamp: new Date().toLocaleString("ru-RU"),
+        dayId: currentDayId,
+        reading: dayData.reading,
+        name: authorName,
+        question: questionText
+      })
+    })
+      .then(() => {
+        sheetStatusBox.className = "send-status-box success";
+        sheetStatusBox.innerHTML = `
+          🎉 <strong>Вопрос успешно отправлен в Google Таблицу!</strong><br>
+          Ответ появится в строке «Ответы на вопросы» к этому дню.
+        `;
+        sheetStatusBox.style.display = "block";
+        btnSendToGoogleSheet.disabled = false;
+        btnSendToGoogleSheet.innerHTML = "<span>✓</span><span>Отправлено</span>";
+        userQuestionsInput.value = "";
+        localStorage.removeItem(STORAGE_PREFIX_QUESTIONS + currentDayId);
+        questionsSaveIndicator.textContent = "";
+      })
+      .catch((err) => {
+        console.error("Sheets send error:", err);
+        sheetStatusBox.className = "send-status-box error";
+        sheetStatusBox.innerHTML = `Ошибка соединения при отправке. Скопируйте вопрос кнопкой ниже.`;
+        sheetStatusBox.style.display = "block";
+        btnSendToGoogleSheet.disabled = false;
+        btnSendToGoogleSheet.innerHTML = "<span>📤</span><span>Повторить отправку</span>";
+      });
+  });
+
+  btnCloseAskPastor.addEventListener("click", () => {
+    askPastorModal.classList.remove("open");
+  });
+
+  askPastorModal.addEventListener("click", (e) => {
+    if (e.target === askPastorModal) askPastorModal.classList.remove("open");
+  });
+
+  btnCopyQuestion.addEventListener("click", () => {
+    const dayData = BIBLE_PLAN.find((d) => d.id === currentDayId);
+    const questionText = questionTextEdit.value.trim() || userQuestionsInput.value.trim();
+    const authorName = authorNameInput.value.trim() || "Анонимно";
+    const fullMessage = `Вопрос по чтению Библии (День ${currentDayId}, ${dayData.reading}) от [${authorName}]:\n\n"${questionText}"`;
+
+    navigator.clipboard
+      .writeText(fullMessage)
+      .then(() => {
+        showToast("📋 Вопрос скопирован в буфер обмена!");
+        askPastorModal.classList.remove("open");
+      })
+      .catch(() => {
+        showToast("Не удалось скопировать");
+      });
+  });
+
+  // Встроенный ридер глав Библии
+  function openReader() {
+    bibleReaderBox.classList.add("open");
+    btnToggleReaderText.textContent = "Скрыть текст глав";
+    loadBibleTextForDay(currentDayId);
+    bibleReaderBox.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function closeReader() {
+    bibleReaderBox.classList.remove("open");
+    btnToggleReaderText.textContent = "Читать текст глав";
+    hideVersePopover();
+  }
+
+  btnToggleReader.addEventListener("click", () => {
+    if (bibleReaderBox.classList.contains("open")) {
+      closeReader();
+    } else {
+      openReader();
+    }
+  });
+
+  btnCloseReader.addEventListener("click", closeReader);
+
+  // Загрузка текста глав через Bolls Life API
+  async function loadBibleTextForDay(dayId) {
+    const dayData = BIBLE_PLAN.find((d) => d.id === dayId);
+    if (!dayData || !dayData.books || dayData.books.length === 0) {
+      readerContent.innerHTML = `<div style="padding:20px; text-align:center;">Текст для этого дня доступен по внешней ссылке выше.</div>`;
+      return;
+    }
+
+    readerContent.innerHTML = `<div style="padding:30px; text-align:center; color:var(--text-muted);">
+      ⏳ Загрузка текста Священного Писания...
+    </div>`;
+
+    try {
+      let fullHtml = "";
+
+      for (const b of dayData.books) {
+        for (const chap of b.chapters) {
+          const cacheKey = `${b.bookId}_${chap}`;
+          let verses = chapterCache[cacheKey];
+
+          if (!verses) {
+            const resp = await fetch(`https://bolls.life/get-text/SYNOD/${b.bookId}/${chap}/`);
+            if (!resp.ok) throw new Error("Network error");
+            verses = await resp.json();
+            chapterCache[cacheKey] = verses;
+          }
+
+          fullHtml += `<h4 class="chapter-title">${b.bookName}, Глава ${chap}</h4>`;
+
+          verses.forEach((v) => {
+            const verseKey = `${b.bookId}_${chap}_${v.verse}`;
+            const hlColor = verseHighlights[verseKey] || "";
+            const hlClass = hlColor ? `highlight-${hlColor}` : "";
+
+            fullHtml += `
+              <div class="bible-verse ${hlClass}" 
+                   data-key="${verseKey}" 
+                   data-ref="${b.bookName} ${chap}:${v.verse}">
+                <span class="v-num">${v.verse}</span>${v.text}
+              </div>
+            `;
+          });
+        }
+      }
+
+      readerContent.innerHTML = fullHtml;
+      attachVerseClickHandlers();
+    } catch (err) {
+      console.warn("Could not fetch Bible chapter live:", err);
+      readerContent.innerHTML = `
+        <div style="padding:20px; text-align:center;">
+          <p style="margin-bottom:12px; color:var(--text-muted);">
+            Не удалось загрузить текст напрямую (требуется доступ к интернету).
+          </p>
+          <a href="${dayData.links[0]?.url || 'https://bibleonline.ru'}" target="_blank" class="btn-open-reader" style="display:inline-flex;">
+            📖 Открыть главы на BibleOnline
+          </a>
+        </div>
+      `;
+    }
+  }
+
+  // Обработчики кликов по стихам (выделение маркером)
+  function attachVerseClickHandlers() {
+    const verses = readerContent.querySelectorAll(".bible-verse");
+    verses.forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showVersePopover(el);
+      });
+    });
+  }
+
+  // Показ плавающего меню маркеров над стихом
+  function showVersePopover(verseEl) {
+    activeVerseEl = verseEl;
+    const rect = verseEl.getBoundingClientRect();
+
+    versePopover.style.display = "flex";
+    versePopover.style.position = "fixed";
+    versePopover.style.top = `${Math.max(10, rect.top - 44)}px`;
+    versePopover.style.left = `${Math.min(window.innerWidth - 220, Math.max(16, rect.left + 10))}px`;
+  }
+
+  function hideVersePopover() {
+    versePopover.style.display = "none";
+    activeVerseEl = null;
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!versePopover.contains(e.target) && e.target !== activeVerseEl) {
+      hideVersePopover();
+    }
+  });
+
+  // Клик по цвету маркера
+  versePopover.querySelectorAll(".hl-circle").forEach((circle) => {
+    circle.addEventListener("click", () => {
+      if (!activeVerseEl) return;
+      const color = circle.getAttribute("data-color");
+      const key = activeVerseEl.getAttribute("data-key");
+
+      // Снять предыдущие классы
+      activeVerseEl.classList.remove("highlight-yellow", "highlight-green", "highlight-blue");
+
+      if (color === "none") {
+        delete verseHighlights[key];
+        showToast("Выделение снято");
+      } else {
+        verseHighlights[key] = color;
+        activeVerseEl.classList.add(`highlight-${color}`);
+        showToast("Стих выделен маркером");
+      }
+
+      localStorage.setItem(STORAGE_KEY_HIGHLIGHTS, JSON.stringify(verseHighlights));
+      hideVersePopover();
+    });
+  });
+
+  // Аудиоплеер
+  function setIsPlaying(playing) {
+    if (playing) {
+      playIcon.style.display = "none";
+      pauseIcon.style.display = "block";
+    } else {
+      playIcon.style.display = "block";
+      pauseIcon.style.display = "none";
+    }
+  }
+
+  btnPlayPause.addEventListener("click", () => {
+    if (audioElement.paused) {
+      audioElement
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch((err) => {
+          showToast("🎧 Аудиозапись воспроизведётся после добавления MP3");
+          console.log("Audio mock fallback:", err);
+        });
+    } else {
+      audioElement.pause();
+      setIsPlaying(false);
+    }
+  });
+
+  audioElement.addEventListener("timeupdate", () => {
+    if (!isNaN(audioElement.duration)) {
+      const progress = (audioElement.currentTime / audioElement.duration) * 100;
+      audioScrubber.value = progress;
+      currentTimeSpan.textContent = formatTime(audioElement.currentTime);
+      durationTimeSpan.textContent = formatTime(audioElement.duration);
+    }
+  });
+
+  audioElement.addEventListener("ended", () => {
+    setIsPlaying(false);
+    audioScrubber.value = 0;
+    currentTimeSpan.textContent = "0:00";
+    showToast("Запись прослушана");
+  });
+
+  audioScrubber.addEventListener("input", () => {
+    if (!isNaN(audioElement.duration)) {
+      const seekTime = (audioScrubber.value / 100) * audioElement.duration;
+      audioElement.currentTime = seekTime;
+    }
+  });
+
+  btnRewind.addEventListener("click", () => {
+    audioElement.currentTime = Math.max(0, audioElement.currentTime - 10);
+  });
+
+  btnForward.addEventListener("click", () => {
+    if (!isNaN(audioElement.duration)) {
+      audioElement.currentTime = Math.min(audioElement.duration, audioElement.currentTime + 10);
+    }
+  });
+
+  btnSpeed.addEventListener("click", () => {
+    speedIndex = (speedIndex + 1) % playbackSpeeds.length;
+    const newSpeed = playbackSpeeds[speedIndex];
+    audioElement.playbackRate = newSpeed;
+    btnSpeed.textContent = newSpeed.toFixed(1) + "x";
+    showToast(`Скорость: ${newSpeed}x`);
+  });
+
+  // Переключение дней
+  btnPrevDay.addEventListener("click", () => {
+    if (currentDayId > 1) renderDay(currentDayId - 1);
+  });
+
+  btnNextDay.addEventListener("click", () => {
+    if (currentDayId < BIBLE_PLAN.length) renderDay(currentDayId + 1);
+  });
+
+  btnToday.addEventListener("click", () => {
+    const todayId = calculateTodayDayId();
+    renderDay(todayId);
+    showToast(`Перешли к сегодняшнему дню (${todayId})`);
+  });
+
+  // Календарь / Архив (549 дней)
+  function renderArchiveGrid(filterText = "") {
+    daysGridContainer.innerHTML = "";
+    const term = filterText.toLowerCase().trim();
+
+    const filtered = BIBLE_PLAN.filter((d) => {
+      if (!term) return true;
+      return d.id.toString().includes(term) || d.reading.toLowerCase().includes(term);
+    });
+
+    if (filtered.length === 0) {
+      daysGridContainer.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 20px;">Ничего не найдено</div>`;
+      return;
+    }
+
+    filtered.forEach((d) => {
+      const isRead = readDays.has(d.id);
+      const isActive = d.id === currentDayId;
+
+      const item = document.createElement("div");
+      item.className = `day-grid-item ${isRead ? "read" : ""} ${isActive ? "active" : ""}`;
+      item.innerHTML = `
+        <span class="item-num">День ${d.id}</span>
+        <span class="item-reading">${d.reading}</span>
+        <span class="item-status">${isRead ? "✓ Прочитано" : "Ожидает"}</span>
+      `;
+
+      item.addEventListener("click", () => {
+        renderDay(d.id);
+        closeArchiveModal();
+      });
+
+      daysGridContainer.appendChild(item);
+    });
+  }
+
+  function openArchiveModal() {
+    archiveModal.classList.add("open");
+    archiveSearch.value = "";
+    renderArchiveGrid();
+    archiveSearch.focus();
+  }
+
+  function closeArchiveModal() {
+    archiveModal.classList.remove("open");
+  }
+
+  btnOpenArchive.addEventListener("click", openArchiveModal);
+  btnCloseArchive.addEventListener("click", closeArchiveModal);
+  archiveSearch.addEventListener("input", (e) => {
+    renderArchiveGrid(e.target.value);
+  });
+
+  archiveModal.addEventListener("click", (e) => {
+    if (e.target === archiveModal) closeArchiveModal();
+  });
+
+  // Настройки
+  function openSettingsModal() {
+    startDateInput.value = savedStartDate;
+    googleScriptUrlInput.value = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || "";
+    settingsModal.classList.add("open");
+  }
+
+  function closeSettingsModal() {
+    settingsModal.classList.remove("open");
+  }
+
+  btnOpenSettings.addEventListener("click", openSettingsModal);
+  btnCloseSettings.addEventListener("click", closeSettingsModal);
+  settingsModal.addEventListener("click", (e) => {
+    if (e.target === settingsModal) closeSettingsModal();
+  });
+
+  startDateInput.addEventListener("change", (e) => {
+    savedStartDate = e.target.value;
+    localStorage.setItem(STORAGE_KEY_START_DATE, savedStartDate);
+    showToast("Дата старта сохранена");
+    renderDay(currentDayId);
+  });
+
+  googleScriptUrlInput.addEventListener("change", (e) => {
+    const url = e.target.value.trim();
+    if (url) {
+      localStorage.setItem(STORAGE_KEY_GOOGLE_SCRIPT, url);
+      showToast("Ссылка на Google Таблицу сохранена");
+    } else {
+      localStorage.removeItem(STORAGE_KEY_GOOGLE_SCRIPT);
+      showToast("Ссылка очищена");
+    }
+  });
+
+  // Резервное копирование и перенос прогресса
+  const btnExportProgress = document.getElementById("btnExportProgress");
+  const btnImportProgress = document.getElementById("btnImportProgress");
+  const importFileInput = document.getElementById("importFileInput");
+
+  if (btnExportProgress && btnImportProgress && importFileInput) {
+    btnExportProgress.addEventListener("click", () => {
+      const exportData = {
+        readDays: Array.from(readDays),
+        verseHighlights: verseHighlights,
+        notes: {},
+        exportDate: new Date().toISOString()
+      };
+
+      for (let i = 1; i <= BIBLE_PLAN.length; i++) {
+        const note = localStorage.getItem(STORAGE_PREFIX_NOTES + i);
+        if (note) exportData.notes[i] = note;
+      }
+
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Свет_Евангелия_Прогресс_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("📥 Файл с прогрессом сохранён");
+    });
+
+    btnImportProgress.addEventListener("click", () => {
+      importFileInput.click();
+    });
+
+    importFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const imported = JSON.parse(event.target.result);
+          if (imported.readDays && Array.isArray(imported.readDays)) {
+            readDays = new Set(imported.readDays);
+            localStorage.setItem(STORAGE_KEY_PROGRESS, JSON.stringify(Array.from(readDays)));
+          }
+          if (imported.verseHighlights) {
+            verseHighlights = imported.verseHighlights;
+            localStorage.setItem(STORAGE_KEY_HIGHLIGHTS, JSON.stringify(verseHighlights));
+          }
+          if (imported.notes) {
+            Object.keys(imported.notes).forEach((dayId) => {
+              localStorage.setItem(STORAGE_PREFIX_NOTES + dayId, imported.notes[dayId]);
+            });
+          }
+          updateOverallProgress();
+          updateReadButtonState();
+          renderDay(currentDayId);
+          renderArchiveGrid();
+          showToast("🎉 Прогресс успешно восстановлен из файла!");
+        } catch (err) {
+          showToast("Ошибка при чтении файла");
+        }
+        importFileInput.value = "";
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  btnResetProgress.addEventListener("click", () => {
+    if (confirm("Вы уверены, что хотите сбросить все отметки и личные заметки?")) {
+      readDays.clear();
+      verseHighlights = {};
+      localStorage.removeItem(STORAGE_KEY_PROGRESS);
+      localStorage.removeItem(STORAGE_KEY_HIGHLIGHTS);
+      updateOverallProgress();
+      updateReadButtonState();
+      renderDay(currentDayId);
+      renderArchiveGrid();
+      showToast("Все данные сброшены");
+    }
+  });
+
+  // Шрифт и тема
+  btnThemeToggle.addEventListener("click", () => {
+    currentTheme = currentTheme === "light" ? "dark" : "light";
+    applyTheme(currentTheme);
+  });
+
+  btnFontSize.addEventListener("click", () => {
+    currentFontIndex = (currentFontIndex + 1) % fontSizes.length;
+    applyFontSize(currentFontIndex);
+    showToast(`Шрифт: ${fontSizes[currentFontIndex]}px`);
+  });
+
+  // Инициализация
+  applyTheme(currentTheme);
+  applyFontSize(currentFontIndex);
+  updateOverallProgress();
+  renderDay(currentDayId);
+})();

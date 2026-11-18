@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Чтение Библии за 1,5 года | Церковь «Свет Евангелия»</title>
+  <meta name="description" content="Ежедневный план чтения Библии с 1 декабря 2026 года для церкви «Свет Евангелия» со встроенным текстом, аудио и заметками">
+  <meta name="theme-color" content="#b45309">
+  
+  <!-- Favicon & PWA -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div class="container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <span class="church-badge">Церковь «Свет Евангелия»</span>
+        <h1 class="app-title">Чтение Библии</h1>
+      </div>
+
+      <div class="header-actions">
+        <!-- Font Size Adjuster -->
+        <button id="btnFontSize" class="icon-btn" title="Размер шрифта" aria-label="Размер шрифта">A±</button>
+        <!-- Theme Toggle -->
+        <button id="btnThemeToggle" class="icon-btn" title="Сменить тему" aria-label="Сменить тему">🌙</button>
+        <!-- Archive / Calendar -->
+        <button id="btnOpenArchive" class="icon-btn" title="Список всех 549 дней" aria-label="Список дней">📅</button>
+        <!-- Settings -->
+        <button id="btnOpenSettings" class="icon-btn" title="Настройки плана" aria-label="Настройки">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Overall Progress Bar -->
+    <div class="progress-bar-container">
+      <div class="progress-header">
+        <span>Личный прогресс чтения:</span>
+        <span><strong id="completedCount">0</strong> из <strong id="totalDaysCount">549</strong> дней (<span id="completedPercent">0%</span>)</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <!-- Main Day Card -->
+    <main class="day-card" id="dayCard">
+      <!-- Day Badge & Date -->
+      <div class="day-badge-row">
+        <span class="day-tag" id="dayBadge">День 1 из 549</span>
+        <span class="day-date" id="dayDate">1 декабря 2026 г.</span>
+      </div>
+
+      <!-- Scripture Passage -->
+      <div class="reading-title-wrap">
+        <h2 class="reading-title" id="readingTitle">Бытие 1-2</h2>
+        <div class="reading-action-row">
+          <button id="btnToggleReader" class="btn-open-reader">
+            <span>📖</span>
+            <span id="btnToggleReaderText">Читать текст глав</span>
+          </button>
+          <div id="readingLinksContainer" style="display:inline-flex; gap:8px;"></div>
+        </div>
+      </div>
+
+      <!-- Embedded Interactive Bible Reader -->
+      <section class="bible-reader-box" id="bibleReaderBox">
+        <div class="reader-header">
+          <span class="reader-title" id="readerPassageTitle">Текст для чтения</span>
+          <button class="icon-btn" id="btnCloseReader" aria-label="Закрыть текст" style="width:32px; height:32px; font-size:0.9rem;">✕</button>
+        </div>
+        <div class="reader-tips">
+          💡 <strong>Как делать пометки:</strong> Нажмите на любой стих, чтобы выделить его цветным маркером или снять выделение. Все пометки сохраняются в вашем телефоне.
+        </div>
+        <div class="reader-content" id="readerContent">
+          <!-- Chapters and verses populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Key Verse Quote -->
+      <div class="key-verse-box">
+        <p class="verse-text" id="keyVerseText">«В начале сотворил Бог небо и землю...»</p>
+        <span class="verse-ref" id="keyVerseRef">Бытие 1:1, 31</span>
+      </div>
+
+      <!-- Audio Player -->
+      <div class="audio-player-card">
+        <div class="audio-header">
+          <div class="audio-icon-wrap">🎧</div>
+          <div class="audio-meta">
+            <div class="audio-title" id="audioTitle">Размышления перед чтением: Бытие 1-2</div>
+            <div class="audio-speaker" id="audioSpeaker">Аудиозапись • 03:30</div>
+          </div>
+        </div>
+
+        <div class="audio-controls">
+          <audio id="audioElement" preload="metadata"></audio>
+
+          <!-- Scrubbing Bar -->
+          <div class="audio-progress-wrap">
+            <input type="range" id="audioScrubber" class="scrub-bar" min="0" max="100" value="0">
+            <div class="time-row">
+              <span id="currentTime">0:00</span>
+              <span id="durationTime">0:00</span>
+            </div>
+          </div>
+
+          <!-- Buttons Row -->
+          <div class="audio-buttons-row">
+            <button id="btnSpeed" class="speed-badge-btn" title="Скорость воспроизведения">1.0x</button>
+
+            <div class="playback-controls">
+              <button id="btnRewind" class="ctrl-btn" title="Назад на 10 секунд" aria-label="Назад 10 секунд">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
+              </button>
+
+              <button id="btnPlayPause" class="ctrl-btn play-main-btn" title="Воспроизведение" aria-label="Воспроизведение">
+                <svg id="playIcon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                <svg id="pauseIcon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+              </button>
+
+              <button id="btnForward" class="ctrl-btn" title="Вперед на 10 секунд" aria-label="Вперед 10 секунд">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
+              </button>
+            </div>
+
+            <div style="width: 38px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Guiding Context & Reflection -->
+      <section class="content-section">
+        <div class="section-label">💡 О чем этот отрывок:</div>
+        <p class="context-body" id="contextBody">
+          Мы начинаем наш 1,5-годичный путь сотворения мира...
+        </p>
+
+        <div class="section-label">❓ Вопросы для размышления и молитвы:</div>
+        <ol class="questions-list" id="questionsList">
+          <!-- Populated by JS -->
+        </ol>
+      </section>
+
+      <!-- Collapsible Answers to Questions Row -->
+      <details class="answers-accordion" id="answersAccordion">
+        <summary class="answers-summary">
+          <div class="answers-summary-left">
+            <span class="answers-icon">💬</span>
+            <span class="answers-title">Ответы на вопросы</span>
+          </div>
+          <div class="answers-summary-right">
+            <span class="answers-count-badge" id="answersCountBadge">0 ответов</span>
+            <span class="answers-chevron">▼</span>
+          </div>
+        </summary>
+        <div class="answers-body" id="answersBody">
+          <!-- Populated by JS -->
+        </div>
+      </details>
+
+      <!-- Interactive Personal Notes & User Questions -->
+      <section class="notes-container">
+        <!-- Personal Notes Card -->
+        <div class="note-card">
+          <div class="note-header">
+            <span class="note-title">📝 Мои заметки (видите только вы):</span>
+            <span class="save-indicator" id="notesSaveIndicator"></span>
+          </div>
+          <textarea id="userNotesInput" class="note-textarea" placeholder="Запишите сюда мысли из прочитанных глав, стихи или молитвенную нужду..."></textarea>
+        </div>
+
+        <!-- Questions to Pastor / Fellowship Card -->
+        <div class="note-card">
+          <div class="note-header">
+            <span class="note-title">❓ Мой вопрос по прочитанному отрывку:</span>
+            <span class="save-indicator" id="questionsSaveIndicator"></span>
+          </div>
+          <textarea id="userQuestionsInput" class="note-textarea" placeholder="Что осталось непонятным в тексте? Напишите сюда свой вопрос..."></textarea>
+          <div class="question-action-bar">
+            <button id="btnAskPastor" class="btn-send-pastor">
+              <span>✉️</span>
+              <span>Отправить вопрос</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Action: Mark as read -->
+      <div class="mark-read-wrapper">
+        <button id="btnMarkRead" class="btn-mark-read">
+          <span id="markReadIcon">○</span>
+          <span id="markReadText">Отметить этот день как прочитанный</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Bottom Day Navigator -->
+    <nav class="day-nav-bar">
+      <button id="btnPrevDay" class="nav-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Предыдущий</span>
+      </button>
+
+      <button id="btnToday" class="nav-btn today-btn">
+        <span>Сегодня</span>
+      </button>
+
+      <button id="btnNextDay" class="nav-btn">
+        <span>Следующий</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal: Send Question Dialog (Google Sheets) -->
+  <div class="modal-overlay" id="askPastorModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">Отправить вопрос</h3>
+        <button class="icon-btn" id="btnCloseAskPastor" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="settings-body">
+        <div style="background: var(--bg-card-secondary); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 0.88rem;" id="preparedQuestionPreview">
+          <!-- Populated by JS -->
+        </div>
+
+        <div class="form-group" style="margin-top: 8px;">
+          <label class="form-label" for="authorNameInput">Ваше имя (необязательно):</label>
+          <input type="text" id="authorNameInput" class="form-input" placeholder="Оставьте пустым, если хотите задать анонимно">
+          <span class="form-helper">Вопрос поступит в Google Таблицу. Ответ появится в строке «Ответы на вопросы».</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="questionTextEdit">Текст вопроса:</label>
+          <textarea id="questionTextEdit" class="note-textarea" style="min-height: 90px;" placeholder="Напишите ваш вопрос..."></textarea>
+        </div>
+
+        <button id="btnSendToGoogleSheet" class="btn-submit-sheet">
+          <span>📤</span>
+          <span>Отправить в Google Таблицу</span>
+        </button>
+
+        <div id="sheetStatusBox" class="send-status-box"></div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-top: 6px; display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">Или отправьте вручную:</span>
+          <button id="btnCopyQuestion" class="reading-link-pill" style="justify-content: center; padding: 10px;">
+            📋 Скопировать вопрос в буфер обмена
+          </button>
+          <div style="display: flex; gap: 8px;">
+            <a id="btnTgQuestion" href="#" target="_blank" class="reading-link-pill" style="flex:1; justify-content: center; padding: 8px;">
+              ✈️ В Telegram
+            </a>
+            <a id="btnVkQuestion" href="#" target="_blank" class="reading-link-pill" style="flex:1; justify-content: center; padding: 8px;">
+              💬 В ВКонтакте
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Archive & Plan Grid -->
+  <div class="modal-overlay" id="archiveModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">Календарь чтения (549 дней)</h3>
+        <button class="icon-btn" id="btnCloseArchive" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-search-wrap">
+        <input type="text" id="archiveSearch" class="search-input" placeholder="Поиск по номеру дня или книге (напр. Бытие, Исход)...">
+      </div>
+      <div class="days-grid" id="daysGridContainer">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">Настройки марафона</h3>
+        <button class="icon-btn" id="btnCloseSettings" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="form-group">
+          <label class="form-label" for="startDateInput">Официальная дата старта в церкви:</label>
+          <input type="date" id="startDateInput" class="form-input">
+          <span class="form-desc">По графику церкви «Свет Евангелия» старт назначен на <strong>1 декабря 2026 г.</strong></span>
+        </div>
+
+        <div class="form-group" style="margin-top: 10px;">
+          <label class="form-label" for="googleScriptUrlInput">Ссылка на Google Таблицу (Apps Script Webhook):</label>
+          <input type="text" id="googleScriptUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/.../exec">
+          <span class="form-desc">Сюда вставляется ссылка развёрнутого веб-приложения Google Apps Script (инструкция в файле README).</span>
+        </div>
+
+        <div class="form-group" style="margin-top: 10px;">
+          <label class="form-label">Резервная копия прогресса:</label>
+          <div style="display: flex; gap: 8px;">
+            <button id="btnExportProgress" class="nav-btn" style="flex:1;">
+              📥 Сохранить копию
+            </button>
+            <button id="btnImportProgress" class="nav-btn" style="flex:1;">
+              📤 Восстановить
+            </button>
+          </div>
+          <input type="file" id="importFileInput" accept=".json" style="display:none;">
+          <span class="form-desc">Позволяет скачать файл со своими прочитанными днями, чтобы перенести на другой телефон или восстановить при очистке браузера.</span>
+        </div>
+
+        <div class="form-group" style="margin-top: 10px;">
+          <label class="form-label">Сброс прогресса:</label>
+          <button id="btnResetProgress" class="nav-btn" style="color: #dc2626; border-color: #fca5a5;">Сбросить все отметки и заметки</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Verse Highlighter Popover -->
+  <div id="versePopover" class="verse-popover" style="display: none;">
+    <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-right: 4px;">Маркер:</span>
+    <div class="hl-circle hl-yellow" title="Желтый" data-color="yellow"></div>
+    <div class="hl-circle hl-green" title="Зеленый" data-color="green"></div>
+    <div class="hl-circle hl-blue" title="Синий" data-color="blue"></div>
+    <div class="hl-circle hl-clear" title="Убрать выделение" data-color="none">✕</div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toastMessage">Сохранено</div>
+
+  <!-- Scripts -->
+  <script src="plan-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
