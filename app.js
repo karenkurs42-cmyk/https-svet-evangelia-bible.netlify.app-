@@ -12,6 +12,7 @@
   const STORAGE_KEY_START_DATE = "svet_evangeliya_start_date";
   const STORAGE_KEY_HIGHLIGHTS = "svet_evangeliya_highlights";
   const STORAGE_KEY_GOOGLE_SCRIPT = "svet_evangeliya_google_script_url";
+  const STORAGE_KEY_ONESIGNAL_APP_ID = "svet_evangeliya_onesignal_app_id";
   const STORAGE_PREFIX_NOTES = "svet_evangeliya_note_day_";
   const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
 
@@ -149,6 +150,8 @@
 
   const btnThemeToggle = document.getElementById("btnThemeToggle");
   const btnFontSize = document.getElementById("btnFontSize");
+  const btnPushNotifications = document.getElementById("btnPushNotifications");
+  const oneSignalAppIdInput = document.getElementById("oneSignalAppIdInput");
   const toastMessage = document.getElementById("toastMessage");
 
   // Применение темы
@@ -779,6 +782,9 @@
   function openSettingsModal() {
     startDateInput.value = savedStartDate;
     googleScriptUrlInput.value = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || "";
+    if (oneSignalAppIdInput) {
+      oneSignalAppIdInput.value = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || "";
+    }
     settingsModal.classList.add("open");
   }
 
@@ -809,6 +815,58 @@
       showToast("Ссылка очищена");
     }
   });
+
+  if (oneSignalAppIdInput) {
+    oneSignalAppIdInput.addEventListener("change", (e) => {
+      const val = e.target.value.trim();
+      if (val) {
+        localStorage.setItem(STORAGE_KEY_ONESIGNAL_APP_ID, val);
+        showToast("OneSignal App ID сохранён");
+        initOneSignal();
+      } else {
+        localStorage.removeItem(STORAGE_KEY_ONESIGNAL_APP_ID);
+        showToast("OneSignal App ID удалён");
+      }
+    });
+  }
+
+  // OneSignal Web Push инициализация
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  function initOneSignal() {
+    const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID);
+    if (!appId) return;
+
+    window.OneSignalDeferred.push(async function (OneSignal) {
+      try {
+        await OneSignal.init({
+          appId: appId,
+          allowLocalhostAsSecureOrigin: true
+        });
+      } catch (err) {
+        console.warn("OneSignal init:", err);
+      }
+    });
+  }
+
+  if (btnPushNotifications) {
+    btnPushNotifications.addEventListener("click", () => {
+      const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID);
+      if (!appId) {
+        showToast("🔔 Чтобы включить Push-уведомления, укажите OneSignal App ID в Настройках (⚙️)");
+        openSettingsModal();
+        if (oneSignalAppIdInput) oneSignalAppIdInput.focus();
+        return;
+      }
+
+      window.OneSignalDeferred.push(async function (OneSignal) {
+        try {
+          await OneSignal.Slidedown.promptPush();
+        } catch (e) {
+          showToast("Запрос отправлен");
+        }
+      });
+    });
+  }
 
   // Резервное копирование и перенос прогресса
   const btnExportProgress = document.getElementById("btnExportProgress");
@@ -909,4 +967,5 @@
   applyFontSize(currentFontIndex);
   updateOverallProgress();
   renderDay(currentDayId);
+  initOneSignal();
 })();
