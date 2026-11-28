@@ -260,8 +260,8 @@
     durationTimeSpan.textContent = dayData.audio.duration || "0:00";
     audioScrubber.value = 0;
 
-    // Контекст и вопросы
-    contextBody.textContent = dayData.context;
+    // Вопросы для размышления
+    if (contextBody) contextBody.textContent = dayData.context || "";
     questionsList.innerHTML = "";
     dayData.questions.forEach((q, idx) => {
       const li = document.createElement("li");
