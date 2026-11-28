@@ -1076,6 +1076,7 @@
     if (oneSignalAppIdInput) {
       oneSignalAppIdInput.value = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID || "";
     }
+    updatePushNotificationUI();
     settingsModal.classList.add("open");
   }
 
@@ -1139,6 +1140,23 @@
     });
   }
 
+  const pushStatusText = document.getElementById("pushStatusText");
+
+  function updatePushNotificationUI() {
+    if (!pushStatusText || !btnPushNotifications) return;
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      pushStatusText.textContent = "✓ Напоминания включены";
+      btnPushNotifications.style.borderColor = "var(--success)";
+      btnPushNotifications.style.color = "var(--success)";
+      btnPushNotifications.style.background = "var(--success-bg)";
+    } else {
+      pushStatusText.textContent = "Включить напоминания о чтении";
+      btnPushNotifications.style.borderColor = "";
+      btnPushNotifications.style.color = "";
+      btnPushNotifications.style.background = "";
+    }
+  }
+
   if (btnPushNotifications) {
     btnPushNotifications.addEventListener("click", () => {
       const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID;
@@ -1151,9 +1169,11 @@
         try {
           if (typeof Notification !== "undefined" && Notification.permission === "granted") {
             showToast("🔔 Уведомления уже включены на этом устройстве!");
+            updatePushNotificationUI();
             return;
           }
           await OneSignal.Slidedown.promptPush();
+          setTimeout(updatePushNotificationUI, 2000);
         } catch (e) {
           showToast("Запрос отправлен");
         }
