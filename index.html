@@ -289,25 +289,26 @@
         <button class="icon-btn" id="btnCloseSettings" aria-label="Закрыть">✕</button>
       </div>
       <div class="settings-body">
+        <!-- Hidden technical admin fields (hidden from readers) -->
+        <div id="adminSettingsSection" style="display: none; border-bottom: 1px dashed var(--border); padding-bottom: 14px; margin-bottom: 10px;">
+          <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent); margin-bottom: 8px; text-transform: uppercase;">
+            ⚙️ Технические настройки (скрыты от прихожан)
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="startDateInput">Дата старта плана:</label>
+            <input type="date" id="startDateInput" class="form-input">
+          </div>
+          <div class="form-group" style="margin-top: 8px;">
+            <label class="form-label" for="googleScriptUrlInput">Ссылка на Google Таблицу:</label>
+            <input type="text" id="googleScriptUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/.../exec">
+          </div>
+          <div class="form-group" style="margin-top: 8px;">
+            <label class="form-label" for="oneSignalAppIdInput">OneSignal App ID:</label>
+            <input type="text" id="oneSignalAppIdInput" class="form-input" placeholder="12345678-abcd-ef01-...">
+          </div>
+        </div>
+
         <div class="form-group">
-          <label class="form-label" for="startDateInput">Официальная дата старта в церкви:</label>
-          <input type="date" id="startDateInput" class="form-input">
-          <span class="form-desc">По графику церкви «Свет Евангелия» старт назначен на <strong>1 декабря 2026 г.</strong></span>
-        </div>
-
-        <div class="form-group" style="margin-top: 10px;">
-          <label class="form-label" for="googleScriptUrlInput">Ссылка на Google Таблицу (Apps Script Webhook):</label>
-          <input type="text" id="googleScriptUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/.../exec">
-          <span class="form-desc">Сюда вставляется ссылка развёрнутого веб-приложения Google Apps Script (инструкция в файле README).</span>
-        </div>
-
-        <div class="form-group" style="margin-top: 10px;">
-          <label class="form-label" for="oneSignalAppIdInput">OneSignal App ID (для Push-уведомлений):</label>
-          <input type="text" id="oneSignalAppIdInput" class="form-input" placeholder="например: 12345678-abcd-ef01-2345-6789abcdef01">
-          <span class="form-desc">Бесплатный ключ с сайта onesignal.com для отправки утренних Push-напоминаний читателям.</span>
-        </div>
-
-        <div class="form-group" style="margin-top: 10px;">
           <label class="form-label">Резервная копия прогресса:</label>
           <div style="display: flex; gap: 8px;">
             <button id="btnExportProgress" class="nav-btn" style="flex:1;">
@@ -321,7 +322,7 @@
           <span class="form-desc">Позволяет скачать файл со своими прочитанными днями, чтобы перенести на другой телефон или восстановить при очистке браузера.</span>
         </div>
 
-        <div class="form-group" style="margin-top: 10px;">
+        <div class="form-group" style="margin-top: 14px;">
           <label class="form-label">Сброс прогресса:</label>
           <button id="btnResetProgress" class="nav-btn" style="color: #dc2626; border-color: #fca5a5;">Сбросить все отметки и заметки</button>
         </div>

@@ -18,6 +18,7 @@
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
   const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6GkMc5W9aQXEIxDE-Wjyxfhw5WUkS-UM95jMiccsp5Hl8koH7qoOQYSavxdkp0G4/exec";
+  const DEFAULT_ONESIGNAL_APP_ID = "";
 
   // Парсинг даты в локальном времени без сдвига часовых поясов
   function parseLocalDate(dateStr) {
@@ -1052,11 +1053,28 @@
   });
 
   // Настройки
+  const adminSettingsSection = document.getElementById("adminSettingsSection");
+  const settingsModalTitle = document.querySelector("#settingsModal .modal-title");
+  let adminTitleClicks = 0;
+
+  if (settingsModalTitle && adminSettingsSection) {
+    settingsModalTitle.style.cursor = "pointer";
+    settingsModalTitle.addEventListener("click", () => {
+      adminTitleClicks++;
+      if (adminTitleClicks >= 5) {
+        adminTitleClicks = 0;
+        const isHidden = adminSettingsSection.style.display === "none";
+        adminSettingsSection.style.display = isHidden ? "block" : "none";
+        showToast(isHidden ? "🔧 Открыты технические настройки" : "Технические настройки скрыты");
+      }
+    });
+  }
+
   function openSettingsModal() {
     startDateInput.value = savedStartDate;
     googleScriptUrlInput.value = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || DEFAULT_GOOGLE_SCRIPT_URL || "";
     if (oneSignalAppIdInput) {
-      oneSignalAppIdInput.value = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || "";
+      oneSignalAppIdInput.value = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID || "";
     }
     settingsModal.classList.add("open");
   }
@@ -1106,7 +1124,7 @@
   // OneSignal Web Push инициализация
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   function initOneSignal() {
-    const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID);
+    const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID;
     if (!appId) return;
 
     window.OneSignalDeferred.push(async function (OneSignal) {
@@ -1123,11 +1141,9 @@
 
   if (btnPushNotifications) {
     btnPushNotifications.addEventListener("click", () => {
-      const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID);
+      const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID;
       if (!appId) {
-        showToast("🔔 Чтобы включить Push-уведомления, укажите OneSignal App ID в Настройках (⚙️)");
-        openSettingsModal();
-        if (oneSignalAppIdInput) oneSignalAppIdInput.focus();
+        showToast("🔔 Оповещения будут активированы ближе к старту (1 декабря)");
         return;
       }
 
