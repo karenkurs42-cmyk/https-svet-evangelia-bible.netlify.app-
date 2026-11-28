@@ -15,6 +15,7 @@
   const STORAGE_KEY_REMINDER_TIME = "svet_evangeliya_reminder_time";
   const STORAGE_PREFIX_NOTES = "svet_evangeliya_note_day_";
   const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
+  const STORAGE_KEY_MY_QUESTIONS = "svet_evangeliya_my_questions";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
   const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6GkMc5W9aQXEIxDE-Wjyxfhw5WUkS-UM95jMiccsp5Hl8koH7qoOQYSavxdkp0G4/exec";
@@ -108,6 +109,16 @@
   const sheetStatusBox = document.getElementById("sheetStatusBox");
   const btnCopyQuestion = document.getElementById("btnCopyQuestion");
   const googleScriptUrlInput = document.getElementById("googleScriptUrlInput");
+
+  // Мои вопросы
+  const myQuestionsModal = document.getElementById("myQuestionsModal");
+  const btnOpenMyQuestions = document.getElementById("btnOpenMyQuestions");
+  const btnCloseMyQuestions = document.getElementById("btnCloseMyQuestions");
+  const btnQuickViewMyQuestions = document.getElementById("btnQuickViewMyQuestions");
+  const myQuestionsList = document.getElementById("myQuestionsList");
+  const dayQuestionStatusBox = document.getElementById("dayQuestionStatusBox");
+  const myQuestionsCountShort = document.getElementById("myQuestionsCountShort");
+  const myQuestionsBadge = document.getElementById("myQuestionsBadge");
 
   // Кнопки дня
   const btnMarkRead = document.getElementById("btnMarkRead");
@@ -509,6 +520,9 @@
     // Отрисовка сворачиваемой строки ответов на вопросы
     renderAnswers(dayData);
 
+    // Отрисовка статуса личного вопроса к этому дню (если задавался)
+    renderDayQuestionAlert(dayId);
+
     // Состояние кнопки прочитано
     updateReadButtonState();
 
@@ -674,7 +688,7 @@
         sheetStatusBox.className = "send-status-box success";
         sheetStatusBox.innerHTML = `
           🎉 <strong>Вопрос успешно отправлен!</strong><br>
-          Ответ появится в строке «Ответы на вопросы» к этому дню.
+          Он сохранён в разделе <strong>«Мои вопросы»</strong> (статус: <strong>⏳ Ждет ответа</strong>). Когда ответ появится, статус сменится на <strong>🟢 Ответ готов</strong>!
         `;
         sheetStatusBox.style.display = "block";
         btnSendToGoogleSheet.disabled = false;
@@ -682,6 +696,19 @@
         userQuestionsInput.value = "";
         localStorage.removeItem(STORAGE_PREFIX_QUESTIONS + currentDayId);
         questionsSaveIndicator.textContent = "";
+
+        // Сохраняем в личный список вопросов
+        addMyQuestion({
+          id: "q_" + Date.now(),
+          dayId: currentDayId,
+          reading: dayData.reading,
+          question: questionText,
+          author: authorName,
+          date: new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long" }),
+          timestamp: Date.now(),
+          viewed: false
+        });
+        renderDayQuestionAlert(currentDayId);
       })
       .catch((err) => {
         console.error("Sheets send error:", err);
@@ -717,6 +744,257 @@
         showToast("Не удалось скопировать");
       });
   });
+
+  // ==========================================================================
+  // «Мои вопросы» (Локальное отслеживание вопросов и ответов)
+  // ==========================================================================
+  function escapeHtml(str) {
+    if (!str) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function getMyQuestions() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_MY_QUESTIONS);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveMyQuestions(list) {
+    try {
+      localStorage.setItem(STORAGE_KEY_MY_QUESTIONS, JSON.stringify(list));
+    } catch (e) {
+      console.error("Failed to save my questions", e);
+    }
+  }
+
+  function checkQuestionStatus(q) {
+    const dayData = BIBLE_PLAN.find((d) => d.id === q.dayId);
+    const answers = (dayData && dayData.answers) ? dayData.answers : [];
+    const isAnswered = answers.length > 0;
+    return {
+      isAnswered,
+      answers,
+      statusText: isAnswered ? "Ответ готов" : "Ждет ответа",
+      statusClass: isAnswered ? "status-ready" : "status-waiting",
+      statusIcon: isAnswered ? "🟢" : "⏳"
+    };
+  }
+
+  function addMyQuestion(newQ) {
+    const list = getMyQuestions();
+    list.unshift(newQ);
+    saveMyQuestions(list);
+    updateMyQuestionsUI();
+  }
+
+  function deleteMyQuestion(id) {
+    const list = getMyQuestions().filter((q) => q.id !== id);
+    saveMyQuestions(list);
+    updateMyQuestionsUI();
+    renderMyQuestionsModal();
+    showToast("Вопрос удален из вашего списка");
+  }
+
+  function updateMyQuestionsUI() {
+    const list = getMyQuestions();
+    let hasUnviewedAnswer = false;
+
+    list.forEach((q) => {
+      const status = checkQuestionStatus(q);
+      if (status.isAnswered && !q.viewed) {
+        hasUnviewedAnswer = true;
+      }
+    });
+
+    if (myQuestionsCountShort) {
+      myQuestionsCountShort.textContent = list.length;
+    }
+
+    if (myQuestionsBadge) {
+      if (hasUnviewedAnswer) {
+        myQuestionsBadge.style.display = "block";
+        myQuestionsBadge.className = "badge-dot pulse";
+        myQuestionsBadge.title = "Есть готовый ответ на ваш вопрос!";
+      } else {
+        myQuestionsBadge.style.display = "none";
+      }
+    }
+
+    renderDayQuestionAlert(currentDayId);
+  }
+
+  function renderDayQuestionAlert(dayId) {
+    if (!dayQuestionStatusBox) return;
+    const list = getMyQuestions().filter((q) => q.dayId === dayId);
+    if (!list || list.length === 0) {
+      dayQuestionStatusBox.style.display = "none";
+      dayQuestionStatusBox.innerHTML = "";
+      return;
+    }
+
+    const latestQ = list[0];
+    const status = checkQuestionStatus(latestQ);
+
+    let html = `
+      <div class="day-question-alert ${status.isAnswered ? 'has-answer' : ''}">
+        <div class="day-question-alert-header">
+          <span class="day-question-alert-title">Ваш вопрос к этому дню:</span>
+          <span class="status-chip ${status.statusClass}">${status.statusIcon} ${status.statusText}</span>
+        </div>
+        <div class="day-question-alert-text">«${escapeHtml(latestQ.question)}»</div>
+    `;
+
+    if (status.isAnswered) {
+      html += `
+        <button type="button" class="day-question-alert-btn" id="btnScrollToDayAnswer">
+          Посмотреть подготовленный ответ ↓
+        </button>
+      `;
+    } else {
+      html += `
+        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">
+          Вопрос принят. Как только ответ будет опубликован, статус сменится на «Ответ готов».
+        </div>
+      `;
+    }
+
+    html += `</div>`;
+    dayQuestionStatusBox.innerHTML = html;
+    dayQuestionStatusBox.style.display = "block";
+
+    const btnScroll = document.getElementById("btnScrollToDayAnswer");
+    if (btnScroll) {
+      btnScroll.addEventListener("click", () => {
+        if (answersAccordion) {
+          answersAccordion.open = true;
+          answersAccordion.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      });
+    }
+  }
+
+  function renderMyQuestionsModal() {
+    if (!myQuestionsList) return;
+    const list = getMyQuestions();
+
+    if (list.length === 0) {
+      myQuestionsList.innerHTML = `
+        <div class="my-questions-empty">
+          <span class="my-questions-empty-icon">📬</span>
+          <h4>У вас пока нет сохранённых вопросов</h4>
+          <p>
+            Читая главы Библии, напишите вопрос в поле внизу страницы и нажмите <strong>«Отправить вопрос»</strong>.<br><br>
+            Ваш вопрос сохранится здесь, и вам не придётся искать нужный день: сайт сам покажет, когда статус <strong>«Ждет ответа»</strong> сменится на <strong>«Ответ готов»</strong>!
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    let html = "";
+    list.forEach((q) => {
+      const status = checkQuestionStatus(q);
+      const isAnswered = status.isAnswered;
+
+      html += `
+        <div class="my-q-card ${isAnswered ? 'is-answered' : ''}">
+          <div class="my-q-top">
+            <span class="my-q-day-badge">День ${q.dayId} • ${escapeHtml(q.reading)}</span>
+            <span class="status-chip ${status.statusClass}">${status.statusIcon} ${status.statusText}</span>
+          </div>
+
+          <div class="my-q-text">«${escapeHtml(q.question)}»</div>
+          <div class="my-q-meta">Отправлен: ${escapeHtml(q.date || "Ранее")} ${q.author && q.author !== 'Анонимно' ? '• От: ' + escapeHtml(q.author) : ''}</div>
+      `;
+
+      if (isAnswered) {
+        html += `
+          <div class="my-q-answer-box">
+            <div class="my-q-answer-title">💡 Ответ:</div>
+        `;
+        status.answers.forEach((ans) => {
+          html += `<div class="my-q-answer-content">${escapeHtml(ans.answer)}</div>`;
+        });
+        html += `</div>`;
+      } else {
+        html += `
+          <div class="my-q-waiting-hint">
+            ⏳ Ответ готовится. Как только он будет опубликован, здесь появится разъяснение.
+          </div>
+        `;
+      }
+
+      html += `
+          <div class="my-q-footer">
+            <button class="btn-delete-q" data-delete-id="${q.id}">Удалить из списка</button>
+            <button class="btn-jump-day" data-jump-day="${q.dayId}">К Дню ${q.dayId} ➔</button>
+          </div>
+        </div>
+      `;
+    });
+
+    myQuestionsList.innerHTML = html;
+
+    // Кнопки внутри модалки
+    myQuestionsList.querySelectorAll("[data-delete-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-delete-id");
+        if (confirm("Удалить этот вопрос из вашего личного списка?")) {
+          deleteMyQuestion(id);
+        }
+      });
+    });
+
+    myQuestionsList.querySelectorAll("[data-jump-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const day = parseInt(btn.getAttribute("data-jump-day"), 10);
+        closeMyQuestionsModal();
+        renderDay(day);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+  }
+
+  function openMyQuestionsModal() {
+    renderMyQuestionsModal();
+    if (myQuestionsModal) myQuestionsModal.classList.add("open");
+
+    // Отмечаем просмотренными готовые ответы
+    const list = getMyQuestions();
+    let changed = false;
+    list.forEach((q) => {
+      const status = checkQuestionStatus(q);
+      if (status.isAnswered && !q.viewed) {
+        q.viewed = true;
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveMyQuestions(list);
+      updateMyQuestionsUI();
+    }
+  }
+
+  function closeMyQuestionsModal() {
+    if (myQuestionsModal) myQuestionsModal.classList.remove("open");
+  }
+
+  if (btnOpenMyQuestions) btnOpenMyQuestions.addEventListener("click", openMyQuestionsModal);
+  if (btnCloseMyQuestions) btnCloseMyQuestions.addEventListener("click", closeMyQuestionsModal);
+  if (btnQuickViewMyQuestions) btnQuickViewMyQuestions.addEventListener("click", openMyQuestionsModal);
+  if (myQuestionsModal) {
+    myQuestionsModal.addEventListener("click", (e) => {
+      if (e.target === myQuestionsModal) closeMyQuestionsModal();
+    });
+  }
 
   // Встроенный ридер глав Библии
   function openReader() {
@@ -1355,6 +1633,7 @@
   applyTheme(currentTheme);
   updateOverallProgress();
   renderDay(currentDayId);
+  updateMyQuestionsUI();
   initOneSignal();
   scheduleLocalReminder();
 })();

@@ -32,6 +32,11 @@
       </div>
 
       <div class="header-actions">
+        <!-- My Questions -->
+        <button id="btnOpenMyQuestions" class="icon-btn my-questions-btn" title="Мои вопросы" aria-label="Мои вопросы">
+          <span>📬</span>
+          <span id="myQuestionsBadge" class="badge-dot" style="display:none;"></span>
+        </button>
         <!-- Theme Toggle -->
         <button id="btnThemeToggle" class="icon-btn" title="Сменить тему" aria-label="Сменить тему">🌙</button>
         <!-- Archive / Calendar -->
@@ -185,8 +190,16 @@
             <span class="note-title">❓ Мой вопрос по прочитанному отрывку:</span>
             <span class="save-indicator" id="questionsSaveIndicator"></span>
           </div>
+
+          <!-- Status of user's question for this day -->
+          <div id="dayQuestionStatusBox" style="display:none;"></div>
+
           <textarea id="userQuestionsInput" class="note-textarea" placeholder="Что осталось непонятным в тексте? Напишите сюда свой вопрос..."></textarea>
           <div class="question-action-bar">
+            <button id="btnQuickViewMyQuestions" class="btn-view-my-q" type="button" title="Открыть список всех моих вопросов">
+              <span>📬</span>
+              <span>Мои вопросы (<span id="myQuestionsCountShort">0</span>)</span>
+            </button>
             <button id="btnAskPastor" class="btn-send-pastor">
               <span>✉️</span>
               <span>Отправить вопрос</span>
@@ -220,6 +233,22 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
       </button>
     </nav>
+  </div>
+
+  <!-- Modal: My Questions -->
+  <div class="modal-overlay" id="myQuestionsModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">📬 Мои вопросы</h3>
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Заданные вами вопросы и подготовленные ответы</div>
+        </div>
+        <button class="icon-btn" id="btnCloseMyQuestions" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="my-questions-body" id="myQuestionsList">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
   </div>
 
   <!-- Modal: Send Question Dialog (Google Sheets) -->
