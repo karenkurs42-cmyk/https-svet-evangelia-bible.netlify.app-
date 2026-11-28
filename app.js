@@ -483,12 +483,19 @@
     // Вопросы для размышления
     if (contextBody) contextBody.textContent = dayData.context || "";
     questionsList.innerHTML = "";
-    dayData.questions.forEach((q, idx) => {
-      const li = document.createElement("li");
-      li.className = "question-item";
-      li.innerHTML = `<span class="question-num">${idx + 1}</span>${q}`;
-      questionsList.appendChild(li);
-    });
+    if (dayData.questions && dayData.questions.length > 0) {
+      dayData.questions.forEach((q, idx) => {
+        const li = document.createElement("li");
+        li.className = "question-item";
+        li.innerHTML = `<span class="question-num">${idx + 1}</span>${q}`;
+        questionsList.appendChild(li);
+      });
+    } else {
+      const emptyNotice = document.createElement("div");
+      emptyNotice.className = "empty-questions-notice";
+      emptyNotice.textContent = "Вопросы к этому отрывку будут добавляться по ходу совместного чтения.";
+      questionsList.appendChild(emptyNotice);
+    }
 
     // Загрузка сохранённых заметок пользователя
     userNotesInput.value = localStorage.getItem(STORAGE_PREFIX_NOTES + dayId) || "";
