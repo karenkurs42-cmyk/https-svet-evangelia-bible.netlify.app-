@@ -588,6 +588,7 @@
 
   // Отрисовка сворачиваемой строки ответов на вопросы
   function renderAnswers(dayData) {
+    if (!answersAccordion || !answersCountBadge || !answersBody) return;
     const answers = getAnswersForDay(dayData.id);
     const count = answers.length;
     let countWord = "ответов";
@@ -889,8 +890,8 @@
 
     if (status.isAnswered) {
       html += `
-        <button type="button" class="day-question-alert-btn" id="btnScrollToDayAnswer">
-          Посмотреть подготовленный ответ ↓
+        <button type="button" class="day-question-alert-btn" id="btnOpenModalFromAlert">
+          Посмотреть подготовленный ответ в «Моих вопросах» ➔
         </button>
       `;
     } else {
@@ -905,13 +906,10 @@
     dayQuestionStatusBox.innerHTML = html;
     dayQuestionStatusBox.style.display = "block";
 
-    const btnScroll = document.getElementById("btnScrollToDayAnswer");
-    if (btnScroll) {
-      btnScroll.addEventListener("click", () => {
-        if (answersAccordion) {
-          answersAccordion.open = true;
-          answersAccordion.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
+    const btnOpenAlertModal = document.getElementById("btnOpenModalFromAlert");
+    if (btnOpenAlertModal) {
+      btnOpenAlertModal.addEventListener("click", () => {
+        openMyQuestionsModal();
       });
     }
   }
