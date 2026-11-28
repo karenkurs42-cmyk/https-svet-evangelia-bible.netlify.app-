@@ -16,6 +16,7 @@
   const STORAGE_PREFIX_NOTES = "svet_evangeliya_note_day_";
   const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
   const STORAGE_KEY_MY_QUESTIONS = "svet_evangeliya_my_questions";
+  const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
   const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6GkMc5W9aQXEIxDE-Wjyxfhw5WUkS-UM95jMiccsp5Hl8koH7qoOQYSavxdkp0G4/exec";
@@ -587,7 +588,7 @@
 
   // Отрисовка сворачиваемой строки ответов на вопросы
   function renderAnswers(dayData) {
-    const answers = dayData.answers || [];
+    const answers = getAnswersForDay(dayData.id);
     const count = answers.length;
     let countWord = "ответов";
     if (count === 1) countWord = "ответ";
@@ -775,9 +776,43 @@
     }
   }
 
+  function getSheetAnswers() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_SHEET_ANSWERS);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function getAnswersForDay(dayId) {
+    const dayData = BIBLE_PLAN.find((d) => d.id === dayId);
+    const staticAnswers = (dayData && dayData.answers) ? dayData.answers : [];
+    const sheetAnswers = getSheetAnswers().filter((a) => a.dayId === dayId);
+    return [...staticAnswers, ...sheetAnswers];
+  }
+
+  function syncAnswersFromSheet() {
+    const scriptUrl = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || DEFAULT_GOOGLE_SCRIPT_URL;
+    if (!scriptUrl) return;
+
+    fetch(scriptUrl)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && data.status === "success" && Array.isArray(data.answers)) {
+          localStorage.setItem(STORAGE_KEY_SHEET_ANSWERS, JSON.stringify(data.answers));
+          const dayData = BIBLE_PLAN.find((d) => d.id === currentDayId);
+          if (dayData) renderAnswers(dayData);
+          updateMyQuestionsUI();
+        }
+      })
+      .catch(() => {
+        // Silently skip if offline or doGet not yet deployed
+      });
+  }
+
   function checkQuestionStatus(q) {
-    const dayData = BIBLE_PLAN.find((d) => d.id === q.dayId);
-    const answers = (dayData && dayData.answers) ? dayData.answers : [];
+    const answers = getAnswersForDay(q.dayId);
     const isAnswered = answers.length > 0;
     return {
       isAnswered,
@@ -1626,6 +1661,7 @@
       updateOverallProgress();
       renderDay(currentDayId);
       scheduleLocalReminder();
+      syncAnswersFromSheet();
     }
   });
 
@@ -1634,6 +1670,7 @@
   updateOverallProgress();
   renderDay(currentDayId);
   updateMyQuestionsUI();
+  syncAnswersFromSheet();
   initOneSignal();
   scheduleLocalReminder();
 })();
