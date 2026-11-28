@@ -67,6 +67,8 @@
 
   // Элементы DOM
   const dayBadge = document.getElementById("dayBadge");
+  const dayPaceStatusTag = document.getElementById("dayPaceStatusTag");
+  const schedulePaceWidget = document.getElementById("schedulePaceWidget");
   const dayDate = document.getElementById("dayDate");
   const readingTitle = document.getElementById("readingTitle");
   const readingLinksContainer = document.getElementById("readingLinksContainer");
@@ -139,6 +141,12 @@
   const btnOpenArchive = document.getElementById("btnOpenArchive");
   const btnCloseArchive = document.getElementById("btnCloseArchive");
   const archiveSearch = document.getElementById("archiveSearch");
+  const archiveFilterRow = document.getElementById("archiveFilterRow");
+  const filterMissedBtn = document.getElementById("filterMissedBtn");
+  const countFilterAll = document.getElementById("countFilterAll");
+  const countFilterMissed = document.getElementById("countFilterMissed");
+  const countFilterRead = document.getElementById("countFilterRead");
+  let currentArchiveFilter = "all";
   const daysGridContainer = document.getElementById("daysGridContainer");
 
   const settingsModal = document.getElementById("settingsModal");
@@ -195,6 +203,187 @@
     });
   }
 
+  // Склонение числительных в русском языке
+  function declOfNum(n, titles) {
+    return titles[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 1 : 2];
+  }
+
+  // Расчёт темпа и синхронизации с календарём
+  function getPaceInfo() {
+    const start = parseLocalDate(savedStartDate);
+    const now = new Date();
+    start.setHours(0, 0, 0, 0);
+    now.setHours(0, 0, 0, 0);
+
+    const diffTime = now.getTime() - start.getTime();
+    const calendarDayIndex = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+    // До старта (например, до 1 декабря 2026 г.)
+    if (calendarDayIndex < 1) {
+      const daysUntil = Math.ceil((start.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      return {
+        status: "prestart",
+        todayId: 1,
+        calendarDayIndex,
+        daysUntil: Math.max(1, daysUntil),
+        missedDays: [],
+        aheadDaysCount: 0,
+        isTodayRead: readDays.has(1)
+      };
+    }
+
+    const targetDayId = Math.min(calendarDayIndex, BIBLE_PLAN.length);
+    const missedDays = [];
+    for (let i = 1; i < targetDayId; i++) {
+      if (!readDays.has(i)) {
+        missedDays.push(i);
+      }
+    }
+
+    let aheadDaysCount = 0;
+    for (let i = targetDayId + 1; i <= BIBLE_PLAN.length; i++) {
+      if (readDays.has(i)) aheadDaysCount++;
+    }
+
+    const isTodayRead = readDays.has(targetDayId);
+
+    if (calendarDayIndex > BIBLE_PLAN.length) {
+      return {
+        status: missedDays.length === 0 ? "completed" : "behind",
+        todayId: BIBLE_PLAN.length,
+        calendarDayIndex,
+        daysUntil: 0,
+        missedDays,
+        aheadDaysCount: 0,
+        isTodayRead
+      };
+    }
+
+    if (missedDays.length > 0) {
+      return {
+        status: "behind",
+        todayId: targetDayId,
+        calendarDayIndex,
+        daysUntil: 0,
+        missedDays,
+        aheadDaysCount,
+        isTodayRead
+      };
+    }
+
+    if (aheadDaysCount > 0) {
+      return {
+        status: "ahead",
+        todayId: targetDayId,
+        calendarDayIndex,
+        daysUntil: 0,
+        missedDays: [],
+        aheadDaysCount,
+        isTodayRead
+      };
+    }
+
+    return {
+      status: "on_track",
+      todayId: targetDayId,
+      calendarDayIndex,
+      daysUntil: 0,
+      missedDays: [],
+      aheadDaysCount: 0,
+      isTodayRead
+    };
+  }
+
+  // Обновление плашки темпа чтения (в срок / пропущенные дни)
+  function updatePaceWidget() {
+    if (!schedulePaceWidget) return;
+    const pace = getPaceInfo();
+
+    if (pace.status === "prestart") {
+      const word = declOfNum(pace.daysUntil, ["день", "дня", "дней"]);
+      schedulePaceWidget.className = "schedule-pace-widget pace-prestart";
+      schedulePaceWidget.innerHTML = `
+        <div class="pace-content">
+          <span class="pace-icon">⏳</span>
+          <div class="pace-text-wrap">
+            <span class="pace-title">Старт через ${pace.daysUntil} ${word} (1 декабря)</span>
+            <span class="pace-desc">Сайт синхронизирован с календарём. 1 декабря чтение начнётся с Дня 1.</span>
+          </div>
+        </div>
+      `;
+    } else if (pace.status === "behind") {
+      const missedCount = pace.missedDays.length;
+      const word = declOfNum(missedCount, ["пропущенный день", "пропущенных дня", "пропущенных дней"]);
+      const firstMissed = pace.missedDays[0];
+      const missedPreview = pace.missedDays.slice(0, 3).map(d => `День ${d}`).join(", ") + (missedCount > 3 ? "..." : "");
+      schedulePaceWidget.className = "schedule-pace-widget pace-behind";
+      schedulePaceWidget.innerHTML = `
+        <div class="pace-content">
+          <span class="pace-icon">⚠️</span>
+          <div class="pace-text-wrap">
+            <span class="pace-title">У вас ${missedCount} ${word}</span>
+            <span class="pace-desc">Не прочитано: ${missedPreview}</span>
+          </div>
+        </div>
+        <button class="btn-pace-action" id="btnCatchUpPace">Наверстать ➔</button>
+      `;
+      const btnCatchUp = document.getElementById("btnCatchUpPace");
+      if (btnCatchUp) {
+        btnCatchUp.addEventListener("click", () => {
+          renderDay(firstMissed);
+          showToast(`Открыт пропущенный День ${firstMissed}`);
+        });
+      }
+    } else if (pace.status === "ahead") {
+      const word = declOfNum(pace.aheadDaysCount, ["день", "дня", "дней"]);
+      schedulePaceWidget.className = "schedule-pace-widget pace-ahead";
+      schedulePaceWidget.innerHTML = `
+        <div class="pace-content">
+          <span class="pace-icon">🚀</span>
+          <div class="pace-text-wrap">
+            <span class="pace-title">Опережаете график на ${pace.aheadDaysCount} ${word}!</span>
+            <span class="pace-desc">Все текущие дни прочитаны, и вы уже читаете наперёд.</span>
+          </div>
+        </div>
+      `;
+    } else if (pace.status === "completed") {
+      schedulePaceWidget.className = "schedule-pace-widget pace-on-track";
+      schedulePaceWidget.innerHTML = `
+        <div class="pace-content">
+          <span class="pace-icon">🎉</span>
+          <div class="pace-text-wrap">
+            <span class="pace-title">Вся Библия прочитана!</span>
+            <span class="pace-desc">Все 549 дней плана успешно завершены. Слава Богу!</span>
+          </div>
+        </div>
+      `;
+    } else {
+      // on_track
+      schedulePaceWidget.className = "schedule-pace-widget pace-on-track";
+      if (pace.isTodayRead) {
+        schedulePaceWidget.innerHTML = `
+          <div class="pace-content">
+            <span class="pace-icon">🎯</span>
+            <div class="pace-text-wrap">
+              <span class="pace-title">Вы идёте точно в срок!</span>
+              <span class="pace-desc">Сегодняшний день (${pace.todayId}) уже прочитан. Отличный результат!</span>
+            </div>
+          </div>
+        `;
+      } else {
+        schedulePaceWidget.innerHTML = `
+          <div class="pace-content">
+            <span class="pace-icon">👍</span>
+            <div class="pace-text-wrap">
+              <span class="pace-title">Вы идёте в срок!</span>
+              <span class="pace-desc">Предыдущие дни прочитаны. Осталось прочитать план на сегодня (День ${pace.todayId}).</span>
+            </div>
+          </div>
+        `;
+      }
+    }
+  }
+
   // Обновление общего прогресса
   function updateOverallProgress() {
     const total = BIBLE_PLAN.length;
@@ -205,6 +394,8 @@
     totalDaysCount.textContent = total;
     completedPercent.textContent = percent + "%";
     progressFill.style.width = percent + "%";
+
+    updatePaceWidget();
   }
 
   // Рендер конкретного дня
@@ -213,10 +404,49 @@
     if (!dayData) return;
 
     currentDayId = dayId;
+    const pace = getPaceInfo();
 
     // Шапка дня
     dayBadge.textContent = `День ${dayData.id} из ${BIBLE_PLAN.length}`;
     dayDate.textContent = getDateForDay(dayData.id);
+
+    // Статус дня в шапке (Сегодня / Пропущен / Прочитан / Будущий)
+    if (dayPaceStatusTag) {
+      if (pace.status === "prestart") {
+        dayPaceStatusTag.className = "pace-tag tag-today";
+        dayPaceStatusTag.textContent = dayId === 1 ? "⭐ День 1" : "⏳ Ожидает";
+      } else if (dayId === pace.todayId) {
+        dayPaceStatusTag.className = "pace-tag tag-today";
+        dayPaceStatusTag.textContent = "⭐ Сегодня";
+      } else if (dayId < pace.todayId) {
+        if (readDays.has(dayId)) {
+          dayPaceStatusTag.className = "pace-tag tag-read";
+          dayPaceStatusTag.textContent = "✓ Прочитан";
+        } else {
+          dayPaceStatusTag.className = "pace-tag tag-missed";
+          dayPaceStatusTag.textContent = "⚠️ Пропущен";
+        }
+      } else {
+        if (readDays.has(dayId)) {
+          dayPaceStatusTag.className = "pace-tag tag-read";
+          dayPaceStatusTag.textContent = "✓ Наперёд";
+        } else {
+          dayPaceStatusTag.className = "pace-tag tag-future";
+          dayPaceStatusTag.textContent = "⏳ Будущий день";
+        }
+      }
+    }
+
+    // Обновление кнопки "Сегодня" в нижней навигации
+    if (btnToday) {
+      if (dayId === pace.todayId) {
+        btnToday.innerHTML = "<span>Сегодня</span>";
+        btnToday.classList.remove("needs-return");
+      } else {
+        btnToday.innerHTML = `<span>📅 К сегодняшнему (${pace.todayId})</span>`;
+        btnToday.classList.add("needs-return");
+      }
+    }
 
     // Чтение
     readingTitle.textContent = dayData.reading;
@@ -716,30 +946,62 @@
   });
 
   // Календарь / Архив (549 дней)
-  function renderArchiveGrid(filterText = "") {
+  function renderArchiveGrid(filterText = "", filterType = currentArchiveFilter) {
     daysGridContainer.innerHTML = "";
     const term = filterText.toLowerCase().trim();
+    const pace = getPaceInfo();
+
+    // Обновляем счётчики фильтров
+    if (countFilterAll) countFilterAll.textContent = BIBLE_PLAN.length;
+    if (countFilterRead) countFilterRead.textContent = readDays.size;
+    if (countFilterMissed) countFilterMissed.textContent = pace.missedDays.length;
+    if (filterMissedBtn) {
+      filterMissedBtn.style.display = pace.missedDays.length > 0 ? "inline-flex" : "none";
+    }
 
     const filtered = BIBLE_PLAN.filter((d) => {
+      const isRead = readDays.has(d.id);
+      const isToday = d.id === pace.todayId;
+      const isMissed = d.id < pace.todayId && !isRead;
+
+      if (filterType === "missed" && !isMissed) return false;
+      if (filterType === "read" && !isRead) return false;
+      if (filterType === "today" && !isToday) return false;
+
       if (!term) return true;
       return d.id.toString().includes(term) || d.reading.toLowerCase().includes(term);
     });
 
     if (filtered.length === 0) {
-      daysGridContainer.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 20px;">Ничего не найдено</div>`;
+      daysGridContainer.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 24px;">Нет дней по выбранному фильтру</div>`;
       return;
     }
 
     filtered.forEach((d) => {
       const isRead = readDays.has(d.id);
       const isActive = d.id === currentDayId;
+      const isToday = d.id === pace.todayId;
+      const isMissed = d.id < pace.todayId && !isRead;
+
+      let statusText = "Ожидает";
+      let extraClass = "";
+      if (isToday) {
+        statusText = "⭐ Сегодня";
+        extraClass = "today";
+      } else if (isMissed) {
+        statusText = "⚠️ Пропущен";
+        extraClass = "missed";
+      } else if (isRead) {
+        statusText = "✓ Прочитано";
+        extraClass = "read";
+      }
 
       const item = document.createElement("div");
-      item.className = `day-grid-item ${isRead ? "read" : ""} ${isActive ? "active" : ""}`;
+      item.className = `day-grid-item ${extraClass} ${isActive ? "active" : ""}`;
       item.innerHTML = `
         <span class="item-num">День ${d.id}</span>
         <span class="item-reading">${d.reading}</span>
-        <span class="item-status">${isRead ? "✓ Прочитано" : "Ожидает"}</span>
+        <span class="item-status">${statusText}</span>
       `;
 
       item.addEventListener("click", () => {
@@ -754,6 +1016,12 @@
   function openArchiveModal() {
     archiveModal.classList.add("open");
     archiveSearch.value = "";
+    currentArchiveFilter = "all";
+    if (archiveFilterRow) {
+      archiveFilterRow.querySelectorAll(".filter-pill").forEach((p) => {
+        p.classList.toggle("active", p.dataset.filter === "all");
+      });
+    }
     renderArchiveGrid();
     archiveSearch.focus();
   }
@@ -765,8 +1033,19 @@
   btnOpenArchive.addEventListener("click", openArchiveModal);
   btnCloseArchive.addEventListener("click", closeArchiveModal);
   archiveSearch.addEventListener("input", (e) => {
-    renderArchiveGrid(e.target.value);
+    renderArchiveGrid(e.target.value, currentArchiveFilter);
   });
+
+  if (archiveFilterRow) {
+    archiveFilterRow.addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-pill");
+      if (!btn) return;
+      currentArchiveFilter = btn.dataset.filter;
+      archiveFilterRow.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      renderArchiveGrid(archiveSearch.value, currentArchiveFilter);
+    });
+  }
 
   archiveModal.addEventListener("click", (e) => {
     if (e.target === archiveModal) closeArchiveModal();
@@ -954,6 +1233,14 @@
     currentFontIndex = (currentFontIndex + 1) % fontSizes.length;
     applyFontSize(currentFontIndex);
     showToast(`Шрифт: ${fontSizes[currentFontIndex]}px`);
+  });
+
+  // Автосинхронизация с календарем при возврате на вкладку
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      updateOverallProgress();
+      renderDay(currentDayId);
+    }
   });
 
   // Инициализация

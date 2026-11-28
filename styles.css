@@ -180,6 +180,254 @@ body {
   transition: width 0.4s ease;
 }
 
+/* Schedule Pace Widget */
+.schedule-pace-widget {
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  transition: var(--transition);
+}
+
+.schedule-pace-widget .pace-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.schedule-pace-widget .pace-icon {
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.schedule-pace-widget .pace-text-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.schedule-pace-widget .pace-title {
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.schedule-pace-widget .pace-desc {
+  font-size: 0.8rem;
+  opacity: 0.9;
+}
+
+.schedule-pace-widget .btn-pace-action {
+  background: #fff;
+  border: 1px solid currentColor;
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: var(--transition);
+}
+
+.schedule-pace-widget .btn-pace-action:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Pace States */
+.schedule-pace-widget.pace-on-track {
+  background: var(--success-bg);
+  border: 1px solid var(--success);
+  color: var(--success);
+}
+.schedule-pace-widget.pace-on-track .btn-pace-action {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.schedule-pace-widget.pace-behind {
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  color: #b45309;
+}
+[data-theme="dark"] .schedule-pace-widget.pace-behind {
+  background: #2b1d06;
+  border-color: #d97706;
+  color: #fbbf24;
+}
+.schedule-pace-widget.pace-behind .btn-pace-action {
+  background: #f59e0b;
+  color: #fff;
+  border-color: #f59e0b;
+}
+
+.schedule-pace-widget.pace-ahead {
+  background: #eff6ff;
+  border: 1px solid #3b82f6;
+  color: #1d4ed8;
+}
+[data-theme="dark"] .schedule-pace-widget.pace-ahead {
+  background: #0f223d;
+  border-color: #2563eb;
+  color: #93c5fd;
+}
+.schedule-pace-widget.pace-ahead .btn-pace-action {
+  color: #1d4ed8;
+  border-color: #3b82f6;
+}
+
+.schedule-pace-widget.pace-prestart {
+  background: var(--accent-light);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+.schedule-pace-widget.pace-prestart .btn-pace-action {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Day Pace Status Tag */
+.pace-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.pace-tag.tag-today {
+  background: #fef08a;
+  color: #854d0e;
+  border: 1px solid #facc15;
+}
+[data-theme="dark"] .pace-tag.tag-today {
+  background: #422006;
+  color: #fde047;
+  border-color: #a16207;
+}
+
+.pace-tag.tag-missed {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #f87171;
+}
+[data-theme="dark"] .pace-tag.tag-missed {
+  background: #450a0a;
+  color: #fca5a5;
+  border-color: #991b1b;
+}
+
+.pace-tag.tag-read {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success);
+}
+
+.pace-tag.tag-future {
+  background: var(--bg-card-secondary);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+
+/* Archive Filter Row & Pills */
+.archive-filter-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.filter-pill {
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  background: var(--bg-card-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: var(--transition);
+}
+
+.filter-pill:hover {
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+
+.filter-pill.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.filter-pill.pill-missed {
+  color: #b45309;
+}
+.filter-pill.pill-missed.active {
+  background: #f59e0b;
+  color: #fff;
+  border-color: #f59e0b;
+}
+
+/* Day grid states */
+.day-grid-item.today {
+  border: 2px solid #f59e0b;
+  background: #fefce8;
+}
+[data-theme="dark"] .day-grid-item.today {
+  background: #2d240c;
+  border-color: #f59e0b;
+}
+
+.day-grid-item.missed {
+  border: 1px solid #f87171;
+  background: #fff5f5;
+}
+[data-theme="dark"] .day-grid-item.missed {
+  background: #2c1214;
+  border-color: #ef4444;
+}
+
+.day-grid-item.missed .item-status {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.day-grid-item.today .item-status {
+  color: #b45309;
+  font-weight: 700;
+}
+
+/* Today Button Return indicator */
+.nav-btn.today-btn.needs-return {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #b45309;
+  animation: pulsePill 2s infinite;
+}
+[data-theme="dark"] .nav-btn.today-btn.needs-return {
+  background: #342006;
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+@keyframes pulsePill {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
 /* Day Card */
 .day-card {
   background: var(--bg-card);

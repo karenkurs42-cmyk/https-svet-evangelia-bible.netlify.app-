@@ -48,13 +48,18 @@
       <div class="progress-track">
         <div class="progress-fill" id="progressFill"></div>
       </div>
+      <!-- Schedule / Pace Status Widget -->
+      <div class="schedule-pace-widget" id="schedulePaceWidget"></div>
     </div>
 
     <!-- Main Day Card -->
     <main class="day-card" id="dayCard">
       <!-- Day Badge & Date -->
       <div class="day-badge-row">
-        <span class="day-tag" id="dayBadge">День 1 из 549</span>
+        <div class="day-badge-wrap" style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="day-tag" id="dayBadge">День 1 из 549</span>
+          <span class="pace-tag" id="dayPaceStatusTag"></span>
+        </div>
         <span class="day-date" id="dayDate">1 декабря 2026 г.</span>
       </div>
 
@@ -263,6 +268,12 @@
       </div>
       <div class="modal-search-wrap">
         <input type="text" id="archiveSearch" class="search-input" placeholder="Поиск по номеру дня или книге (напр. Бытие, Исход)...">
+        <div class="archive-filter-row" id="archiveFilterRow">
+          <button class="filter-pill active" data-filter="all">Все (<span id="countFilterAll">549</span>)</button>
+          <button class="filter-pill pill-missed" data-filter="missed" id="filterMissedBtn" style="display:none;">⚠️ Пропущенные (<span id="countFilterMissed">0</span>)</button>
+          <button class="filter-pill pill-read" data-filter="read" id="filterReadBtn">✓ Прочитано (<span id="countFilterRead">0</span>)</button>
+          <button class="filter-pill pill-today" data-filter="today" id="filterTodayBtn">⭐ Сегодня</button>
+        </div>
       </div>
       <div class="days-grid" id="daysGridContainer">
         <!-- Populated by JS -->
