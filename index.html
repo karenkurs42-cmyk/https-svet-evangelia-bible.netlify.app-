@@ -311,7 +311,16 @@
             <span>🔔</span>
             <span id="pushStatusText">Включить напоминания о чтении</span>
           </button>
-          <span class="form-desc">Получайте утренние напоминания о плане чтения на свой телефон или компьютер.</span>
+
+          <div id="reminderTimeRow" style="margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-card-secondary); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 0.88rem; font-weight: 600; color: var(--text-main);">Время напоминания:</span>
+              <span style="font-size: 0.78rem; color: var(--text-muted);">Каждый день в выбранный час</span>
+            </div>
+            <input type="time" id="reminderTimeInput" class="form-input" style="width: auto; padding: 6px 12px; font-weight: 700; font-size: 0.95rem; border-radius: var(--radius-sm);" value="08:00">
+          </div>
+
+          <span class="form-desc" style="margin-top: 6px;">Получайте напоминания о сегодняшнем отрывке Библии на свой телефон или компьютер.</span>
         </div>
 
         <div class="form-group" style="margin-top: 10px;">

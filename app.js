@@ -12,6 +12,7 @@
   const STORAGE_KEY_HIGHLIGHTS = "svet_evangeliya_highlights";
   const STORAGE_KEY_GOOGLE_SCRIPT = "svet_evangeliya_google_script_url";
   const STORAGE_KEY_ONESIGNAL_APP_ID = "svet_evangeliya_onesignal_app_id";
+  const STORAGE_KEY_REMINDER_TIME = "svet_evangeliya_reminder_time";
   const STORAGE_PREFIX_NOTES = "svet_evangeliya_note_day_";
   const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
 
@@ -1137,6 +1138,81 @@
   }
 
   const pushStatusText = document.getElementById("pushStatusText");
+  const reminderTimeInput = document.getElementById("reminderTimeInput");
+  let reminderTimer = null;
+
+  function scheduleLocalReminder() {
+    clearTimeout(reminderTimer);
+    const savedTime = localStorage.getItem(STORAGE_KEY_REMINDER_TIME) || "08:00";
+    if (reminderTimeInput) {
+      reminderTimeInput.value = savedTime;
+    }
+
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") {
+      return;
+    }
+
+    const [hours, minutes] = savedTime.split(":").map(Number);
+    const now = new Date();
+    const scheduled = new Date();
+    scheduled.setHours(hours, minutes, 0, 0);
+
+    // Если на сегодня это время уже прошло, планируем на завтра
+    if (now.getTime() >= scheduled.getTime()) {
+      scheduled.setDate(scheduled.getDate() + 1);
+    }
+
+    const delay = scheduled.getTime() - now.getTime();
+    reminderTimer = setTimeout(() => {
+      triggerDailyReminder();
+      scheduleLocalReminder();
+    }, delay);
+  }
+
+  function triggerDailyReminder() {
+    const todayId = calculateTodayDayId();
+    if (readDays.has(todayId)) {
+      return; // Если сегодняшний день уже прочитан, не отвлекаем
+    }
+    const dayData = BIBLE_PLAN.find((d) => d.id === todayId);
+    const passage = dayData ? dayData.reading : `День ${todayId}`;
+
+    const title = `📖 Чтение Библии • День ${todayId}`;
+    const options = {
+      body: `Время для Слова! Сегодня по плану: ${passage}. Откройте сайт, чтобы прочитать.`,
+      icon: "icon-192.png",
+      badge: "icon-192.png",
+      tag: `daily-bible-reminder-${todayId}`
+    };
+
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready.then((reg) => {
+        reg.showNotification(title, options);
+      });
+    } else if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification(title, options);
+    }
+  }
+
+  if (reminderTimeInput) {
+    reminderTimeInput.value = localStorage.getItem(STORAGE_KEY_REMINDER_TIME) || "08:00";
+    reminderTimeInput.addEventListener("change", (e) => {
+      const val = e.target.value;
+      if (!val) return;
+      localStorage.setItem(STORAGE_KEY_REMINDER_TIME, val);
+      showToast(`⏰ Время напоминания сохранено: ${val}`);
+      scheduleLocalReminder();
+
+      // Также отправляем тег в OneSignal для умной доставки
+      window.OneSignalDeferred.push(function (OneSignal) {
+        try {
+          if (OneSignal.User && OneSignal.User.addTag) {
+            OneSignal.User.addTag("reminder_time", val);
+          }
+        } catch (err) {}
+      });
+    });
+  }
 
   function updatePushNotificationUI() {
     if (!pushStatusText || !btnPushNotifications) return;
@@ -1151,6 +1227,7 @@
       btnPushNotifications.style.color = "";
       btnPushNotifications.style.background = "";
     }
+    scheduleLocalReminder();
   }
 
   if (btnPushNotifications) {
@@ -1270,6 +1347,7 @@
     if (document.visibilityState === "visible") {
       updateOverallProgress();
       renderDay(currentDayId);
+      scheduleLocalReminder();
     }
   });
 
@@ -1278,4 +1356,5 @@
   updateOverallProgress();
   renderDay(currentDayId);
   initOneSignal();
+  scheduleLocalReminder();
 })();
