@@ -8,7 +8,6 @@
   // Ключи локального хранилища
   const STORAGE_KEY_PROGRESS = "svet_evangeliya_read_days";
   const STORAGE_KEY_THEME = "svet_evangeliya_theme";
-  const STORAGE_KEY_FONT_SIZE = "svet_evangeliya_font_size";
   const STORAGE_KEY_START_DATE = "svet_evangeliya_start_date";
   const STORAGE_KEY_HIGHLIGHTS = "svet_evangeliya_highlights";
   const STORAGE_KEY_GOOGLE_SCRIPT = "svet_evangeliya_google_script_url";
@@ -34,8 +33,6 @@
   let readDays = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY_PROGRESS) || "[]"));
   let verseHighlights = JSON.parse(localStorage.getItem(STORAGE_KEY_HIGHLIGHTS) || "{}");
   let currentTheme = localStorage.getItem(STORAGE_KEY_THEME) || "light";
-  let fontSizes = [15, 17, 19];
-  let currentFontIndex = parseInt(localStorage.getItem(STORAGE_KEY_FONT_SIZE) || "1", 10);
   let playbackSpeeds = [1.0, 1.25, 1.5, 2.0];
   let speedIndex = 0;
 
@@ -157,7 +154,6 @@
   const btnResetProgress = document.getElementById("btnResetProgress");
 
   const btnThemeToggle = document.getElementById("btnThemeToggle");
-  const btnFontSize = document.getElementById("btnFontSize");
   const btnPushNotifications = document.getElementById("btnPushNotifications");
   const oneSignalAppIdInput = document.getElementById("oneSignalAppIdInput");
   const toastMessage = document.getElementById("toastMessage");
@@ -167,13 +163,6 @@
     document.documentElement.setAttribute("data-theme", theme);
     btnThemeToggle.textContent = theme === "dark" ? "☀️" : "🌙";
     localStorage.setItem(STORAGE_KEY_THEME, theme);
-  }
-
-  // Применение размера шрифта
-  function applyFontSize(index) {
-    const size = fontSizes[index];
-    document.documentElement.style.setProperty("--font-size-base", size + "px");
-    localStorage.setItem(STORAGE_KEY_FONT_SIZE, index.toString());
   }
 
   // Всплывающее уведомление
@@ -1263,16 +1252,10 @@
     }
   });
 
-  // Шрифт и тема
+  // Переключение темы
   btnThemeToggle.addEventListener("click", () => {
     currentTheme = currentTheme === "light" ? "dark" : "light";
     applyTheme(currentTheme);
-  });
-
-  btnFontSize.addEventListener("click", () => {
-    currentFontIndex = (currentFontIndex + 1) % fontSizes.length;
-    applyFontSize(currentFontIndex);
-    showToast(`Шрифт: ${fontSizes[currentFontIndex]}px`);
   });
 
   // Автосинхронизация с календарем при возврате на вкладку
@@ -1285,7 +1268,6 @@
 
   // Инициализация
   applyTheme(currentTheme);
-  applyFontSize(currentFontIndex);
   updateOverallProgress();
   renderDay(currentDayId);
   initOneSignal();
