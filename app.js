@@ -1177,9 +1177,9 @@
     const dayData = BIBLE_PLAN.find((d) => d.id === todayId);
     const passage = dayData ? dayData.reading : `День ${todayId}`;
 
-    const title = `📖 Чтение Библии • День ${todayId}`;
+    const title = `📖 Чтение Библии (День ${todayId})`;
     const options = {
-      body: `Время для Слова! Сегодня по плану: ${passage}. Откройте сайт, чтобы прочитать.`,
+      body: `Время для чтения! Сегодня по плану: ${passage}.`,
       icon: "icon-192.png",
       badge: "icon-192.png",
       tag: `daily-bible-reminder-${todayId}`
