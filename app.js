@@ -18,7 +18,7 @@
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
   const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6GkMc5W9aQXEIxDE-Wjyxfhw5WUkS-UM95jMiccsp5Hl8koH7qoOQYSavxdkp0G4/exec";
-  const DEFAULT_ONESIGNAL_APP_ID = "";
+  const DEFAULT_ONESIGNAL_APP_ID = "223e2f45-809e-4f94-96d3-76aeb4dc11f9";
 
   // Парсинг даты в локальном времени без сдвига часовых поясов
   function parseLocalDate(dateStr) {
@@ -1149,6 +1149,10 @@
 
       window.OneSignalDeferred.push(async function (OneSignal) {
         try {
+          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+            showToast("🔔 Уведомления уже включены на этом устройстве!");
+            return;
+          }
           await OneSignal.Slidedown.promptPush();
         } catch (e) {
           showToast("Запрос отправлен");
