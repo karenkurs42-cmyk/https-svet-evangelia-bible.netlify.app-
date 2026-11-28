@@ -106,8 +106,6 @@
   const btnSendToGoogleSheet = document.getElementById("btnSendToGoogleSheet");
   const sheetStatusBox = document.getElementById("sheetStatusBox");
   const btnCopyQuestion = document.getElementById("btnCopyQuestion");
-  const btnTgQuestion = document.getElementById("btnTgQuestion");
-  const btnVkQuestion = document.getElementById("btnVkQuestion");
   const googleScriptUrlInput = document.getElementById("googleScriptUrlInput");
 
   // Кнопки дня
@@ -394,11 +392,6 @@
     sheetStatusBox.className = "send-status-box";
     btnSendToGoogleSheet.disabled = false;
     btnSendToGoogleSheet.innerHTML = "<span>📤</span><span>Отправить вопрос</span>";
-
-    const fullMessage = `Мир вам! Вопрос по чтению Библии (День ${currentDayId}, ${dayData.reading}):\n\n"${questionText}"`;
-    const encoded = encodeURIComponent(fullMessage);
-    btnTgQuestion.href = `https://t.me/share/url?url=&text=${encoded}`;
-    btnVkQuestion.href = `https://vk.com/share.php?comment=${encoded}`;
 
     askPastorModal.classList.add("open");
     if (!questionText) {
