@@ -17,6 +17,7 @@
   const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
+  const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6GkMc5W9aQXEIxDE-Wjyxfhw5WUkS-UM95jMiccsp5Hl8koH7qoOQYSavxdkp0G4/exec";
 
   // Парсинг даты в локальном времени без сдвига часовых поясов
   function parseLocalDate(dateStr) {
@@ -392,7 +393,7 @@
     sheetStatusBox.style.display = "none";
     sheetStatusBox.className = "send-status-box";
     btnSendToGoogleSheet.disabled = false;
-    btnSendToGoogleSheet.innerHTML = "<span>📤</span><span>Отправить в Google Таблицу</span>";
+    btnSendToGoogleSheet.innerHTML = "<span>📤</span><span>Отправить вопрос</span>";
 
     const fullMessage = `Мир вам! Вопрос по чтению Библии (День ${currentDayId}, ${dayData.reading}):\n\n"${questionText}"`;
     const encoded = encodeURIComponent(fullMessage);
@@ -419,7 +420,7 @@
       return;
     }
 
-    const scriptUrl = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT);
+    const scriptUrl = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || DEFAULT_GOOGLE_SCRIPT_URL;
 
     if (!scriptUrl) {
       // Скрипт ещё не настроен — копируем и подсказываем
@@ -451,7 +452,7 @@
       .then(() => {
         sheetStatusBox.className = "send-status-box success";
         sheetStatusBox.innerHTML = `
-          🎉 <strong>Вопрос успешно отправлен в Google Таблицу!</strong><br>
+          🎉 <strong>Вопрос успешно отправлен!</strong><br>
           Ответ появится в строке «Ответы на вопросы» к этому дню.
         `;
         sheetStatusBox.style.display = "block";
@@ -781,7 +782,7 @@
   // Настройки
   function openSettingsModal() {
     startDateInput.value = savedStartDate;
-    googleScriptUrlInput.value = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || "";
+    googleScriptUrlInput.value = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || DEFAULT_GOOGLE_SCRIPT_URL || "";
     if (oneSignalAppIdInput) {
       oneSignalAppIdInput.value = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || "";
     }
