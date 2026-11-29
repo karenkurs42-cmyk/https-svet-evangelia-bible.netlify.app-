@@ -117,7 +117,6 @@
   const btnCloseMyQuestions = document.getElementById("btnCloseMyQuestions");
   const btnQuickViewMyQuestions = document.getElementById("btnQuickViewMyQuestions");
   const myQuestionsList = document.getElementById("myQuestionsList");
-  const dayQuestionStatusBox = document.getElementById("dayQuestionStatusBox");
   const myQuestionsCountShort = document.getElementById("myQuestionsCountShort");
   const myQuestionsBadge = document.getElementById("myQuestionsBadge");
 
@@ -521,9 +520,6 @@
     // Отрисовка сворачиваемой строки ответов на вопросы
     renderAnswers(dayData);
 
-    // Отрисовка статуса личного вопроса к этому дню (если задавался)
-    renderDayQuestionAlert(dayId);
-
     // Состояние кнопки прочитано
     updateReadButtonState();
 
@@ -710,7 +706,6 @@
           timestamp: Date.now(),
           viewed: false
         });
-        renderDayQuestionAlert(currentDayId);
       })
       .catch((err) => {
         console.error("Sheets send error:", err);
@@ -862,55 +857,6 @@
       } else {
         myQuestionsBadge.style.display = "none";
       }
-    }
-
-    renderDayQuestionAlert(currentDayId);
-  }
-
-  function renderDayQuestionAlert(dayId) {
-    if (!dayQuestionStatusBox) return;
-    const list = getMyQuestions().filter((q) => q.dayId === dayId);
-    if (!list || list.length === 0) {
-      dayQuestionStatusBox.style.display = "none";
-      dayQuestionStatusBox.innerHTML = "";
-      return;
-    }
-
-    const latestQ = list[0];
-    const status = checkQuestionStatus(latestQ);
-
-    let html = `
-      <div class="day-question-alert ${status.isAnswered ? 'has-answer' : ''}">
-        <div class="day-question-alert-header">
-          <span class="day-question-alert-title">Ваш вопрос к этому дню:</span>
-          <span class="status-chip ${status.statusClass}">${status.statusIcon} ${status.statusText}</span>
-        </div>
-        <div class="day-question-alert-text">«${escapeHtml(latestQ.question)}»</div>
-    `;
-
-    if (status.isAnswered) {
-      html += `
-        <button type="button" class="day-question-alert-btn" id="btnOpenModalFromAlert">
-          Посмотреть подготовленный ответ в «Моих вопросах» ➔
-        </button>
-      `;
-    } else {
-      html += `
-        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">
-          Вопрос принят. Как только ответ будет опубликован, статус сменится на «Ответ готов».
-        </div>
-      `;
-    }
-
-    html += `</div>`;
-    dayQuestionStatusBox.innerHTML = html;
-    dayQuestionStatusBox.style.display = "block";
-
-    const btnOpenAlertModal = document.getElementById("btnOpenModalFromAlert");
-    if (btnOpenAlertModal) {
-      btnOpenAlertModal.addEventListener("click", () => {
-        openMyQuestionsModal();
-      });
     }
   }
 
