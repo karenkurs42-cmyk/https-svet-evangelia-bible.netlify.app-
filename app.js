@@ -28,7 +28,7 @@
       bookName: "Бытие",
       title: "Введение в книгу Бытие",
       badge: "🌟 Новая книга Библии",
-      duration: "03:26",
+      duration: "03:33",
       src: "audio/genesis.mp3",
       overview: [
         {
