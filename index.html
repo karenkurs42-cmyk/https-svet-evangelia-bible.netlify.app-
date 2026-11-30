@@ -102,51 +102,84 @@
         <span class="verse-ref" id="keyVerseRef">Бытие 1:1, 31</span>
       </div>
 
-      <!-- Audio Player -->
-      <div class="audio-player-card">
-        <div class="audio-header">
-          <div class="audio-icon-wrap">🎧</div>
-          <div class="audio-meta">
-            <div class="audio-title" id="audioTitle">Размышления перед чтением: Бытие 1-2</div>
-            <div class="audio-speaker" id="audioSpeaker">Аудиозапись • 03:30</div>
+      <!-- Book Audio Section (Option 3: Prologue Card & Collapsible Intro) -->
+      <section id="bookAudioSection" class="book-audio-container" style="display:none;">
+
+        <!-- View A: Full Book Prologue Card (Shown on Day 1 of each book) -->
+        <div id="bookPrologueCard" class="book-prologue-card" style="display:none;">
+          <div class="book-prologue-header">
+            <span class="prologue-badge" id="prologueBadge">🌟 Новая книга Библии</span>
+            <h3 class="prologue-title" id="prologueTitle">Введение в книгу Бытие</h3>
+            <p class="prologue-sub" id="prologueSub">Вступительное напутствие к книге целиком</p>
           </div>
+
+          <div id="prologueOverviewSlot"></div>
         </div>
 
-        <div class="audio-controls">
-          <audio id="audioElement" preload="metadata"></audio>
+        <!-- View B: Compact Collapsible Strip (Shown on subsequent days of the book) -->
+        <details id="bookIntroCollapse" class="book-intro-collapse" style="display:none;">
+          <summary class="book-intro-summary">
+            <div class="book-intro-summary-left">
+              <span class="intro-head-icon">🎧</span>
+              <div class="intro-head-text">
+                <span class="intro-head-title" id="collapseIntroTitle">Введение в книгу Бытие</span>
+                <span class="intro-head-sub" id="collapseIntroSub">Аудиовведение ко всей книге • 03:26</span>
+              </div>
+            </div>
+            <span class="intro-toggle-label">Слушать ▾</span>
+          </summary>
+          <div class="book-intro-collapse-body" id="collapseOverviewBody">
+            <div id="collapseOverviewSlot"></div>
+          </div>
+        </details>
 
-          <!-- Scrubbing Bar -->
-          <div class="audio-progress-wrap">
-            <input type="range" id="audioScrubber" class="scrub-bar" min="0" max="100" value="0">
-            <div class="time-row">
-              <span id="currentTime">0:00</span>
-              <span id="durationTime">0:00</span>
+        <!-- Unified Audio Player Box -->
+        <div class="audio-player-card" id="audioPlayerCard">
+          <div class="audio-header">
+            <div class="audio-icon-wrap">🎧</div>
+            <div class="audio-meta">
+              <div class="audio-title" id="audioTitle">Введение в книгу Бытие</div>
+              <div class="audio-speaker" id="audioSpeaker">Аудиовведение к книге • 03:26</div>
             </div>
           </div>
 
-          <!-- Buttons Row -->
-          <div class="audio-buttons-row">
-            <button id="btnSpeed" class="speed-badge-btn" title="Скорость воспроизведения">1.0x</button>
+          <div class="audio-controls">
+            <audio id="audioElement" preload="metadata"></audio>
 
-            <div class="playback-controls">
-              <button id="btnRewind" class="ctrl-btn" title="Назад на 10 секунд" aria-label="Назад 10 секунд">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
-              </button>
-
-              <button id="btnPlayPause" class="ctrl-btn play-main-btn" title="Воспроизведение" aria-label="Воспроизведение">
-                <svg id="playIcon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                <svg id="pauseIcon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-              </button>
-
-              <button id="btnForward" class="ctrl-btn" title="Вперед на 10 секунд" aria-label="Вперед 10 секунд">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
-              </button>
+            <!-- Scrubbing Bar -->
+            <div class="audio-progress-wrap">
+              <input type="range" id="audioScrubber" class="scrub-bar" min="0" max="100" value="0">
+              <div class="time-row">
+                <span id="currentTime">0:00</span>
+                <span id="durationTime">0:00</span>
+              </div>
             </div>
 
-            <div style="width: 38px;"></div>
+            <!-- Buttons Row -->
+            <div class="audio-buttons-row">
+              <button id="btnSpeed" class="speed-badge-btn" title="Скорость воспроизведения">1.0x</button>
+
+              <div class="playback-controls">
+                <button id="btnRewind" class="ctrl-btn" title="Назад на 10 секунд" aria-label="Назад 10 секунд">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
+                </button>
+
+                <button id="btnPlayPause" class="ctrl-btn play-main-btn" title="Воспроизведение" aria-label="Воспроизведение">
+                  <svg id="playIcon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  <svg id="pauseIcon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                </button>
+
+                <button id="btnForward" class="ctrl-btn" title="Вперед на 10 секунд" aria-label="Вперед 10 секунд">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
+                </button>
+              </div>
+
+              <div style="width: 38px;"></div>
+            </div>
           </div>
         </div>
-      </div>
+
+      </section>
 
       <!-- Questions & Reflection -->
       <section class="content-section">

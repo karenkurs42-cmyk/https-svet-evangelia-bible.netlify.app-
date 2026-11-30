@@ -1853,3 +1853,192 @@ body {
   color: #fff;
   border-color: var(--accent);
 }
+
+/* ==========================================================================
+   Option 3: Book Prologue Card & Collapsible Audio Introduction
+   ========================================================================== */
+.book-audio-container {
+  margin: 18px 0 22px;
+}
+
+/* View A: Full Book Prologue Card (Start of new book) */
+.book-prologue-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(180, 83, 9, 0.28);
+  border-radius: var(--radius-lg);
+  padding: 20px 20px 16px;
+  box-shadow: 0 4px 18px rgba(180, 83, 9, 0.08);
+  margin-bottom: 12px;
+  position: relative;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .book-prologue-card {
+  border-color: rgba(245, 158, 11, 0.28);
+  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.35);
+}
+
+.book-prologue-header {
+  margin-bottom: 14px;
+}
+
+.prologue-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--accent-light);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  margin-bottom: 8px;
+}
+
+.prologue-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  margin-bottom: 4px;
+  line-height: 1.25;
+}
+
+.prologue-sub {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* Overview Points */
+.prologue-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg-card-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.prologue-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.prologue-point-icon {
+  font-size: 1.15rem;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.prologue-point strong {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* View B: Compact Collapsible Strip (Subsequent days) */
+.book-intro-collapse {
+  background: var(--bg-card-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: 12px;
+  overflow: hidden;
+  transition: var(--transition);
+}
+
+.book-intro-collapse[open] {
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  background: var(--bg-card);
+}
+
+.book-intro-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  gap: 10px;
+}
+
+.book-intro-summary::-webkit-details-marker {
+  display: none;
+}
+
+.book-intro-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.intro-head-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.intro-head-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.intro-head-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.intro-head-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.intro-toggle-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  flex-shrink: 0;
+  background: var(--bg-card);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  transition: var(--transition);
+}
+
+.book-intro-collapse[open] .intro-toggle-label {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.book-intro-collapse-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-card);
+}
+

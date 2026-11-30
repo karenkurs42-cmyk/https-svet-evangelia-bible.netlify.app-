@@ -22,6 +22,34 @@
   const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6GkMc5W9aQXEIxDE-Wjyxfhw5WUkS-UM95jMiccsp5Hl8koH7qoOQYSavxdkp0G4/exec";
   const DEFAULT_ONESIGNAL_APP_ID = "223e2f45-809e-4f94-96d3-76aeb4dc11f9";
 
+  // Вступительные аудиозаписи к книгам Библии (Вариант 3)
+  const BOOK_INTRODUCTIONS = {
+    "Бытие": {
+      bookName: "Бытие",
+      title: "Введение в книгу Бытие",
+      badge: "🌟 Новая книга Библии",
+      duration: "03:26",
+      src: "audio/genesis.mp3",
+      overview: [
+        {
+          icon: "📜",
+          label: "Автор и контекст:",
+          text: "Моисей записал эту книгу во время 40-летнего странствования по пустыне для народа, стоявшего на пороге Земли обетованной."
+        },
+        {
+          icon: "🧭",
+          label: "Формула книги (4 + 4):",
+          text: "4 ключевых события (Сотворение, Грехопадение, Потоп, Вавилон) и 4 патриарха (Авраам, Исаак, Иаков, Иосиф)."
+        },
+        {
+          icon: "✝️",
+          label: "Ключевые темы:",
+          text: "Суверенная власть Творца над всем творением, Божье провидение, завет и первое пророчество об искуплении (Быт. 3:15)."
+        }
+      ]
+    }
+  };
+
   // Парсинг даты в локальном времени без сдвига часовых поясов
   function parseLocalDate(dateStr) {
     if (!dateStr) return new Date(2026, 11, 1);
@@ -145,6 +173,20 @@
   const btnRewind = document.getElementById("btnRewind");
   const btnForward = document.getElementById("btnForward");
   const btnSpeed = document.getElementById("btnSpeed");
+
+  // Блок аудиовведения (Вариант 3: Пролог книги и сворачиваемая строка)
+  const bookAudioSection = document.getElementById("bookAudioSection");
+  const bookPrologueCard = document.getElementById("bookPrologueCard");
+  const prologueBadge = document.getElementById("prologueBadge");
+  const prologueTitle = document.getElementById("prologueTitle");
+  const prologueSub = document.getElementById("prologueSub");
+  const prologueOverviewSlot = document.getElementById("prologueOverviewSlot");
+  const bookIntroCollapse = document.getElementById("bookIntroCollapse");
+  const collapseIntroTitle = document.getElementById("collapseIntroTitle");
+  const collapseIntroSub = document.getElementById("collapseIntroSub");
+  const collapseOverviewBody = document.getElementById("collapseOverviewBody");
+  const collapseOverviewSlot = document.getElementById("collapseOverviewSlot");
+  const audioPlayerCard = document.getElementById("audioPlayerCard");
 
   // Модальные окна
   const archiveModal = document.getElementById("archiveModal");
@@ -480,17 +522,80 @@
       keyVerseRef.textContent = `Псалом 118:105`;
     }
 
-    // Аудио мета
-    audioTitle.textContent = dayData.audio.title;
-    audioSpeaker.textContent = dayData.audio.duration ? `Аудиозапись • ${dayData.audio.duration}` : "Аудиозапись";
-
-    // Перезагрузка аудио
+    // =========================================================================
+    // Аудиовведение к книге (Вариант 3: Пролог книги и сворачиваемая строка)
+    // =========================================================================
     audioElement.pause();
     setIsPlaying(false);
-    audioElement.src = dayData.audio.src;
-    currentTimeSpan.textContent = "0:00";
-    durationTimeSpan.textContent = dayData.audio.duration || "0:00";
-    audioScrubber.value = 0;
+
+    const currentBookName = (dayData.books && dayData.books[0]) ? dayData.books[0].bookName : "";
+    const prevDayData = dayId > 1 ? BIBLE_PLAN.find((d) => d.id === dayId - 1) : null;
+    const isBookStart = !prevDayData || (prevDayData.books && prevDayData.books[0] && prevDayData.books[0].bookName !== currentBookName);
+
+    const bookIntro = BOOK_INTRODUCTIONS[currentBookName] || (isBookStart && dayData.audio && dayData.audio.src ? dayData.audio : null);
+
+    if (!bookIntro || !bookIntro.src) {
+      // К этой книге ещё нет аудиозаписи — скрываем плеер, страница чистая
+      if (bookAudioSection) bookAudioSection.style.display = "none";
+    } else {
+      if (bookAudioSection) bookAudioSection.style.display = "block";
+
+      audioTitle.textContent = bookIntro.title || `Введение в книгу ${currentBookName}`;
+      audioSpeaker.textContent = `Аудиовведение • ${bookIntro.duration || "0:00"}`;
+      audioElement.src = bookIntro.src;
+      currentTimeSpan.textContent = "0:00";
+      durationTimeSpan.textContent = bookIntro.duration || "0:00";
+      audioScrubber.value = 0;
+
+      // Формируем блок тезисов пролога (структуру пользователь сможет уточнить)
+      let overviewHtml = "";
+      if (Array.isArray(bookIntro.overview) && bookIntro.overview.length > 0) {
+        overviewHtml += `<div class="prologue-overview">`;
+        bookIntro.overview.forEach((pt) => {
+          overviewHtml += `
+            <div class="prologue-point">
+              <span class="prologue-point-icon">${pt.icon || "•"}</span>
+              <div><strong>${escapeHtml(pt.label)}</strong> ${escapeHtml(pt.text)}</div>
+            </div>
+          `;
+        });
+        overviewHtml += `</div>`;
+      }
+
+      if (isBookStart) {
+        // День 1 новой книги: большой торжественный Пролог книги
+        if (bookPrologueCard) bookPrologueCard.style.display = "block";
+        if (bookIntroCollapse) bookIntroCollapse.style.display = "none";
+
+        if (prologueBadge) prologueBadge.textContent = bookIntro.badge || "🌟 Новая книга Библии";
+        if (prologueTitle) prologueTitle.textContent = bookIntro.title || `Введение в книгу ${currentBookName}`;
+        if (prologueSub) prologueSub.textContent = `Вступительное напутствие ко всей книге (${bookIntro.duration || "0:00"} мин)`;
+
+        if (prologueOverviewSlot) prologueOverviewSlot.innerHTML = overviewHtml;
+
+        // Помещаем аудиоплеер в карточку пролога книги
+        if (bookPrologueCard && audioPlayerCard && audioPlayerCard.parentElement !== bookPrologueCard) {
+          bookPrologueCard.appendChild(audioPlayerCard);
+        }
+      } else {
+        // Дни 2+ этой книги: компактная сворачиваемая строка
+        if (bookPrologueCard) bookPrologueCard.style.display = "none";
+        if (bookIntroCollapse) {
+          bookIntroCollapse.style.display = "block";
+          bookIntroCollapse.open = false; // закрыто по умолчанию
+        }
+
+        if (collapseIntroTitle) collapseIntroTitle.textContent = bookIntro.title || `Введение в книгу ${currentBookName}`;
+        if (collapseIntroSub) collapseIntroSub.textContent = `Аудиовведение ко всей книге • ${bookIntro.duration || "0:00"}`;
+
+        if (collapseOverviewSlot) collapseOverviewSlot.innerHTML = overviewHtml;
+
+        // Помещаем аудиоплеер внутрь выпадающего блока
+        if (collapseOverviewBody && audioPlayerCard && audioPlayerCard.parentElement !== collapseOverviewBody) {
+          collapseOverviewBody.appendChild(audioPlayerCard);
+        }
+      }
+    }
 
     // Вопросы для размышления
     if (contextBody) contextBody.textContent = dayData.context || "";
@@ -1130,6 +1235,9 @@
   }
 
   btnPlayPause.addEventListener("click", () => {
+    if (bookIntroCollapse && !bookIntroCollapse.open && bookIntroCollapse.style.display !== "none") {
+      bookIntroCollapse.open = true;
+    }
     if (audioElement.paused) {
       audioElement
         .play()
