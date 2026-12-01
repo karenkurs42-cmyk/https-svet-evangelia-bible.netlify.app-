@@ -18,7 +18,7 @@
   const STORAGE_KEY_MY_QUESTIONS = "svet_evangeliya_my_questions";
   const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
 
-  const APP_VERSION = "2.5";
+  const APP_VERSION = "2.6";
   const SESSION_AUTO_RELOAD_KEY = "svet_evangeliya_auto_reload_ver";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
@@ -906,7 +906,8 @@
     const scriptUrl = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || DEFAULT_GOOGLE_SCRIPT_URL;
     if (!scriptUrl) return;
 
-    fetch(scriptUrl)
+    const sep = scriptUrl.includes("?") ? "&" : "?";
+    fetch(`${scriptUrl}${sep}t=${Date.now()}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (data && data.status === "success" && Array.isArray(data.answers)) {
@@ -914,6 +915,9 @@
           const dayData = BIBLE_PLAN.find((d) => d.id === currentDayId);
           if (dayData) renderAnswers(dayData);
           updateMyQuestionsUI();
+          if (myQuestionsModal && myQuestionsModal.classList.contains("open")) {
+            renderMyQuestionsModal();
+          }
         }
       })
       .catch(() => {
@@ -921,12 +925,38 @@
       });
   }
 
+  function normalizeQuestionMatchText(str) {
+    return String(str || "")
+      .replace(/\r\n/g, "\n")
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+  }
+
   function checkQuestionStatus(q) {
-    const answers = getAnswersForDay(q.dayId);
-    const isAnswered = answers.length > 0;
+    const allDayAnswers = getAnswersForDay(q.dayId);
+    const qTextNorm = normalizeQuestionMatchText(q.question);
+    const qAuthorNorm = normalizeQuestionMatchText(q.author || "Анонимно");
+
+    // Сопоставляем ответ строго с этим конкретным вопросом (по тексту и имени автора)
+    const matchingAnswers = allDayAnswers.filter((ans) => {
+      if (!ans || !String(ans.answer || "").trim()) return false;
+      if (!ans.question) return false;
+      if (normalizeQuestionMatchText(ans.question) !== qTextNorm) return false;
+
+      if (ans.name) {
+        const aAuthorNorm = normalizeQuestionMatchText(ans.name);
+        if (aAuthorNorm && qAuthorNorm && aAuthorNorm !== qAuthorNorm) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const isAnswered = matchingAnswers.length > 0;
     return {
       isAnswered,
-      answers,
+      answers: matchingAnswers,
       statusText: isAnswered ? "Ответ готов" : "Ждет ответа",
       statusClass: isAnswered ? "status-ready" : "status-waiting",
       statusIcon: isAnswered ? "🟢" : "⏳"
@@ -951,13 +981,23 @@
   function updateMyQuestionsUI() {
     const list = getMyQuestions();
     let hasUnviewedAnswer = false;
+    let resetViewed = false;
 
     list.forEach((q) => {
       const status = checkQuestionStatus(q);
+      // Сбрасываем ошибочно проставленный viewed, если реального ответа ещё нет
+      if (!status.isAnswered && q.viewed) {
+        q.viewed = false;
+        resetViewed = true;
+      }
       if (status.isAnswered && !q.viewed) {
         hasUnviewedAnswer = true;
       }
     });
+
+    if (resetViewed) {
+      saveMyQuestions(list);
+    }
 
     if (myQuestionsCountShort) {
       myQuestionsCountShort.textContent = list.length;
@@ -1059,6 +1099,7 @@
   function openMyQuestionsModal() {
     renderMyQuestionsModal();
     if (myQuestionsModal) myQuestionsModal.classList.add("open");
+    syncAnswersFromSheet();
 
     // Отмечаем просмотренными готовые ответы
     const list = getMyQuestions();
