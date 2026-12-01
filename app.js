@@ -18,6 +18,9 @@
   const STORAGE_KEY_MY_QUESTIONS = "svet_evangeliya_my_questions";
   const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
 
+  const APP_VERSION = "2.5";
+  const SESSION_AUTO_RELOAD_KEY = "svet_evangeliya_auto_reload_ver";
+
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
   const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6GkMc5W9aQXEIxDE-Wjyxfhw5WUkS-UM95jMiccsp5Hl8koH7qoOQYSavxdkp0G4/exec";
   const DEFAULT_ONESIGNAL_APP_ID = "223e2f45-809e-4f94-96d3-76aeb4dc11f9";
@@ -210,6 +213,12 @@
   const btnThemeToggle = document.getElementById("btnThemeToggle");
   const btnPushNotifications = document.getElementById("btnPushNotifications");
   const oneSignalAppIdInput = document.getElementById("oneSignalAppIdInput");
+  const appUpdateBanner = document.getElementById("appUpdateBanner");
+  const btnBannerUpdate = document.getElementById("btnBannerUpdate");
+  const appVersionText = document.getElementById("appVersionText");
+  const appUpdateStatusBadge = document.getElementById("appUpdateStatusBadge");
+  const btnCheckUpdate = document.getElementById("btnCheckUpdate");
+  const btnCheckUpdateText = document.getElementById("btnCheckUpdateText");
   const toastMessage = document.getElementById("toastMessage");
 
   // Применение темы
@@ -1707,6 +1716,116 @@
     applyTheme(currentTheme);
   });
 
+  // Автопроверка и обновление веб-приложения (важно для iPhone PWA без свайпа)
+  let lastUpdateCheckTs = 0;
+
+  if (appVersionText) {
+    appVersionText.textContent = `Версия ${APP_VERSION}`;
+  }
+
+  async function performHardRefresh(cacheTag) {
+    const tag = cacheTag || String(Date.now());
+    try {
+      await Promise.all([
+        fetch("index.html", { cache: "reload" }),
+        fetch("./", { cache: "reload" }),
+        fetch(`styles.css?v=${encodeURIComponent(tag)}`, { cache: "reload" }),
+        fetch(`plan-data.js?v=${encodeURIComponent(tag)}`, { cache: "reload" }),
+        fetch(`app.js?v=${encodeURIComponent(tag)}`, { cache: "reload" })
+      ]);
+    } catch (err) {
+      // Игнорируем сбой предзагрузки и всё равно перезагружаем страницу
+    }
+    const basePath = window.location.pathname || "/";
+    window.location.replace(`${basePath}?v=${encodeURIComponent(tag)}`);
+  }
+
+  async function checkForAppUpdate(options = {}) {
+    const isManual = Boolean(options.manual);
+    const now = Date.now();
+    if (!isManual && now - lastUpdateCheckTs < 180000) {
+      return;
+    }
+    lastUpdateCheckTs = now;
+
+    if (isManual && btnCheckUpdate) {
+      btnCheckUpdate.disabled = true;
+      if (btnCheckUpdateText) btnCheckUpdateText.textContent = "Проверяем...";
+    }
+
+    try {
+      const resp = await fetch(`version.json?t=${now}`, { cache: "no-store" });
+      if (!resp.ok) throw new Error("Version fetch failed");
+      const data = await resp.json();
+      const remoteVersion = data && data.version ? String(data.version).trim() : "";
+
+      if (remoteVersion && remoteVersion !== APP_VERSION) {
+        if (appUpdateBanner) appUpdateBanner.style.display = "flex";
+        if (appUpdateStatusBadge) {
+          appUpdateStatusBadge.textContent = `Доступна v${remoteVersion}`;
+          appUpdateStatusBadge.style.color = "var(--accent)";
+          appUpdateStatusBadge.style.fontWeight = "700";
+        }
+
+        const isPlayingAudio = audioElement && !audioElement.paused;
+        const activeTag = document.activeElement ? document.activeElement.tagName : "";
+        const isTyping = activeTag === "TEXTAREA" || activeTag === "INPUT";
+        let alreadyAutoReloaded = false;
+        try {
+          alreadyAutoReloaded = sessionStorage.getItem(SESSION_AUTO_RELOAD_KEY) === remoteVersion;
+        } catch (e) {}
+
+        if (isManual) {
+          if (btnCheckUpdateText) btnCheckUpdateText.textContent = "Обновляем...";
+          showToast(`✨ Найдена версия ${remoteVersion}! Обновляем...`);
+          setTimeout(() => performHardRefresh(remoteVersion), 400);
+          return;
+        }
+
+        if (!isPlayingAudio && !isTyping && !alreadyAutoReloaded) {
+          try {
+            sessionStorage.setItem(SESSION_AUTO_RELOAD_KEY, remoteVersion);
+          } catch (e) {}
+          showToast(`🔄 Загружаем обновление (${remoteVersion})...`);
+          setTimeout(() => performHardRefresh(remoteVersion), 500);
+        }
+      } else {
+        if (appUpdateBanner) appUpdateBanner.style.display = "none";
+        if (appUpdateStatusBadge) {
+          appUpdateStatusBadge.textContent = "✓ Актуальная версия";
+          appUpdateStatusBadge.style.color = "var(--success)";
+          appUpdateStatusBadge.style.fontWeight = "600";
+        }
+        if (isManual) {
+          if (btnCheckUpdateText) btnCheckUpdateText.textContent = "Обновляем...";
+          showToast("🔄 Обновляем данные с сервера...");
+          setTimeout(() => performHardRefresh(`r${now}`), 450);
+          return;
+        }
+      }
+    } catch (err) {
+      if (isManual) {
+        showToast("Не удалось проверить обновления (нет сети?)");
+        if (btnCheckUpdate) btnCheckUpdate.disabled = false;
+        if (btnCheckUpdateText) btnCheckUpdateText.textContent = "Проверить и обновить";
+      }
+    }
+  }
+
+  if (btnCheckUpdate) {
+    btnCheckUpdate.addEventListener("click", () => checkForAppUpdate({ manual: true }));
+  }
+
+  if (btnBannerUpdate) {
+    btnBannerUpdate.addEventListener("click", () => {
+      if (btnBannerUpdate) {
+        btnBannerUpdate.disabled = true;
+        btnBannerUpdate.textContent = "Обновление...";
+      }
+      performHardRefresh(`m${Date.now()}`);
+    });
+  }
+
   // Автосинхронизация с календарем при возврате на вкладку
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -1714,6 +1833,7 @@
       renderDay(currentDayId);
       scheduleLocalReminder();
       syncAnswersFromSheet();
+      checkForAppUpdate({ manual: false });
     }
   });
 
@@ -1725,4 +1845,5 @@
   syncAnswersFromSheet();
   initOneSignal();
   scheduleLocalReminder();
+  setTimeout(() => checkForAppUpdate({ manual: false }), 1500);
 })();
