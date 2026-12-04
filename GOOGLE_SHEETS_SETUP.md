@@ -1,101 +1,45 @@
-# Инструкция: Как подключить Google Таблицу для приёма вопросов и публикации ответов
+# Инструкция: Вопросы/Ответы (Google Таблица) и Авторассылка Push-уведомлений (OneSignal)
 
-Прихожане смогут отправлять свои вопросы прямо с сайта (анонимно или с именем), они моментально попадают в вашу закрытую Google Таблицу, а когда вы впишете в неё ответ — сайт автоматически покажет его читателю со статусом **«🟢 Ответ готов»**!
+Ваш Google Apps Script выполняет сразу **две задачи бесплатно**:
+1. Принимает вопросы прихожан в таблицу и отдаёт ваши ответы из колонки **F** обратно на сайт.
+2. Каждый час автоматически рассылает Push-уведомления через **OneSignal** тем участникам, у кого на этот час назначено время чтения (работает даже на заблокированном iPhone и Android).
 
 ---
 
-### Шаг 1. Настройка колонок в Google Таблице
-В первой строке вашей таблицы сделайте 6 колонок:
-* **A1:** Дата и время
-* **B1:** День плана
-* **C1:** Отрывок
-* **D1:** Имя (или Анонимно)
-* **E1:** Текст вопроса
-* **F1:** Ответ *(сюда вы или служитель вписываете текст ответа)*
+### Шаг 1. Возьмите REST API Key из OneSignal (1 минута)
+1. Откройте [dashboard.onesignal.com](https://dashboard.onesignal.com) → ваш проект **«Чтение Библии»**.
+2. В левом меню нажмите **Settings** → **Keys & IDs**.
+3. Нажмите кнопку создания/копирования **REST API Key** (начинается с `os_v2_app_...` или длинная строка). Скопируйте этот ключ.
 
 ---
 
 ### Шаг 2. Обновите код в Google Apps Script
-1. В верхнем меню таблицы нажмите: **Расширения** (Extensions) → **Apps Script**.
-2. Замените код скрипта на следующий:
-
-```javascript
-// Получение ответов на сайт (считывает заполненную колонку F "Ответ")
-function doGet(e) {
-  try {
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-    var rows = sheet.getDataRange().getValues();
-    var answers = [];
-    
-    // Пропускаем строку заголовков (начинаем с i = 1)
-    for (var i = 1; i < rows.length; i++) {
-      var row = rows[i];
-      var dayRaw = String(row[1] || "").replace(/\D+/g, "");
-      var dayId = parseInt(dayRaw, 10);
-      var question = String(row[4] || "").trim();
-      var answer = String(row[5] || "").trim(); // Колонка F (индекс 5)
-      
-      if (dayId && answer) {
-        answers.push({
-          dayId: dayId,
-          reading: String(row[2] || "").trim(),
-          name: String(row[3] || "").trim(),
-          question: question,
-          answer: answer,
-          date: String(row[0] || "").trim()
-        });
-      }
-    }
-    
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "success", answers: answers }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-// Приём новых вопросов с сайта
-function doPost(e) {
-  try {
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-    var data = JSON.parse(e.postData.contents);
-    
-    sheet.appendRow([
-      data.timestamp || new Date().toLocaleString("ru-RU"),
-      data.dayId || "",
-      data.reading || "",
-      data.name || "Анонимно",
-      data.question || "",
-      "" // Колонка F: пустая ячейка для вашего будущего ответа
-    ]);
-    
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "success" }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-```
-
-3. Нажмите значок **Сохранить** (дискета 💾).
+1. Откройте вашу Google Таблицу с вопросами → в верхнем меню нажмите **Расширения** (Extensions) → **Apps Script**.
+2. Замените весь код в редакторе на код из файла `google-apps-script.gs`.
+3. В самом верху кода (строка `ONESIGNAL_REST_API_KEY`) вставьте скопированный ключ между кавычками:
+   ```javascript
+   var ONESIGNAL_REST_API_KEY = "ваш_ключ_из_OneSignal";
+   ```
+4. Нажмите значок **Сохранить** (💾).
 
 ---
 
-### Шаг 3. Опубликуйте новую версию
-1. В правом верхнем углу нажмите **Развернуть** (Deploy) → **Управление развертываниями** (Manage deployments).
-2. Нажмите на значок **карандаша ✏️** (Редактировать).
-3. В строке **Версия** (Version) выберите: **Новая версия** (New version).
-4. Нажмите **Развернуть** (Deploy).
+### Шаг 3. Включите автоматический почасовой планировщик (1 клик)
+1. В верхней панели редактора Apps Script рядом с кнопкой «Выполнить» выберите функцию **`setupReminderTrigger`**.
+2. Нажмите **Выполнить** (Run).
+3. Если Google попросит подтвердить разрешения (*«Непроверенное приложение»* → *«Дополнительные настройки»* → *«Перейти...»* → *«Разрешить»*) — подтвердите.
+
+Готово! Скрипт установил автозапуск каждые 15 минут. Когда наступает выбранный участником час, OneSignal один раз за день отправляет ему пуш с сегодняшним отрывком.
 
 ---
 
-### Как это теперь работает:
-1. Вопрос прихожанина появляется в таблице в строке с колонками A–E.
-2. Вы вписываете свой ответ в **Колонку F**.
-3. Сайт автоматически считывает его, меняет статус на **«🟢 Ответ готов»** и отображает прихожанину!
+### Шаг 4. Обновите веб-развёртывание (чтобы работали ответы на вопросы)
+1. В правом верхнем углу Apps Script нажмите **Развернуть** (Deploy) → **Управление развертываниями** (Manage deployments).
+2. Нажмите **✏️** (Редактировать) → в списке **Версия** выберите **Новая версия** (New version) → нажмите **Развернуть** (Deploy).
+
+---
+
+### Как сразу проверить отправку уведомления на свой телефон:
+1. На телефоне откройте `https://svet-evangelia-bible.netlify.app/` *(на iPhone — именно через иконку, добавленную на экран «Домой»!)*.
+2. Нажмите **⚙️ Настройки** → убедитесь, что горит зелёным **«✓ Напоминания включены»** (если нет — нажмите кнопку и разрешите уведомления).
+3. В редакторе Apps Script выберите функцию **`sendTestReminderNow`** и нажмите **Выполнить** — на телефон тут же придёт тестовое уведомление с отрывком сегодняшнего дня!

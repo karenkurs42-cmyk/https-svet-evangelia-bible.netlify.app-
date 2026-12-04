@@ -18,7 +18,7 @@
   const STORAGE_KEY_MY_QUESTIONS = "svet_evangeliya_my_questions";
   const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
 
-  const APP_VERSION = "2.6";
+  const APP_VERSION = "2.7";
   const SESSION_AUTO_RELOAD_KEY = "svet_evangeliya_auto_reload_ver";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
@@ -1534,11 +1534,82 @@
     });
   }
 
-  // OneSignal Web Push инициализация
+  // OneSignal Web Push инициализация и привязка времени напоминания
   window.OneSignalDeferred = window.OneSignalDeferred || [];
+  let oneSignalInitCalled = false;
+  let oneSignalReady = false;
+  let oneSignalOptedIn = false;
+  let oneSignalInitError = "";
+
+  const pushStatusText = document.getElementById("pushStatusText");
+  const reminderTimeInput = document.getElementById("reminderTimeInput");
+  const pushPlatformHint = document.getElementById("pushPlatformHint");
+  let reminderTimer = null;
+
+  function isIosDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function isStandaloneApp() {
+    return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+  }
+
+  function normalizeReminderHourTime(val) {
+    const parts = String(val || "08:00").split(":");
+    const hourNum = parseInt(parts[0], 10);
+    const safeHour = isNaN(hourNum) ? 8 : Math.min(23, Math.max(0, hourNum));
+    return `${String(safeHour).padStart(2, "0")}:00`;
+  }
+
+  function getSavedReminderTime() {
+    const raw = localStorage.getItem(STORAGE_KEY_REMINDER_TIME) || "08:00";
+    const normalized = normalizeReminderHourTime(raw);
+    if (raw !== normalized) {
+      localStorage.setItem(STORAGE_KEY_REMINDER_TIME, normalized);
+    }
+    return normalized;
+  }
+
+  function computeReminderUtcHour(timeStr) {
+    const parts = normalizeReminderHourTime(timeStr).split(":").map(Number);
+    const d = new Date();
+    d.setHours(parts[0], 0, 0, 0);
+    return String(d.getUTCHours()).padStart(2, "0");
+  }
+
+  function syncOneSignalReminderTags(explicitTime) {
+    const savedTime = explicitTime ? normalizeReminderHourTime(explicitTime) : getSavedReminderTime();
+    const utcHour = computeReminderUtcHour(savedTime);
+
+    window.OneSignalDeferred.push(function (OneSignal) {
+      try {
+        if (!oneSignalReady || !OneSignal.User) return;
+        const isOpted = Boolean(OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn);
+        if (!isOpted && (typeof Notification === "undefined" || Notification.permission !== "granted")) {
+          return;
+        }
+        if (OneSignal.User.addTags) {
+          OneSignal.User.addTags({
+            reminder_utc_hour: utcHour,
+            reminder_time: savedTime
+          });
+        } else if (OneSignal.User.addTag) {
+          OneSignal.User.addTag("reminder_utc_hour", utcHour);
+          OneSignal.User.addTag("reminder_time", savedTime);
+        }
+      } catch (err) {
+        console.warn("OneSignal tag sync:", err);
+      }
+    });
+  }
+
   function initOneSignal() {
+    if (oneSignalInitCalled) return;
     const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID;
     if (!appId) return;
+    oneSignalInitCalled = true;
 
     window.OneSignalDeferred.push(async function (OneSignal) {
       try {
@@ -1546,19 +1617,35 @@
           appId: appId,
           allowLocalhostAsSecureOrigin: true
         });
+        oneSignalReady = true;
+        oneSignalInitError = "";
+        oneSignalOptedIn = Boolean(OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn);
+
+        if (OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.addEventListener) {
+          OneSignal.User.PushSubscription.addEventListener("change", (event) => {
+            oneSignalOptedIn = Boolean(event && event.current && event.current.optedIn);
+            updatePushNotificationUI();
+            if (oneSignalOptedIn) {
+              syncOneSignalReminderTags();
+            }
+          });
+        }
+
+        if (oneSignalOptedIn || (typeof Notification !== "undefined" && Notification.permission === "granted")) {
+          syncOneSignalReminderTags();
+        }
+        updatePushNotificationUI();
       } catch (err) {
         console.warn("OneSignal init:", err);
+        oneSignalInitError = err && err.message ? err.message : String(err || "Init error");
+        updatePushNotificationUI();
       }
     });
   }
 
-  const pushStatusText = document.getElementById("pushStatusText");
-  const reminderTimeInput = document.getElementById("reminderTimeInput");
-  let reminderTimer = null;
-
   function scheduleLocalReminder() {
     clearTimeout(reminderTimer);
-    const savedTime = localStorage.getItem(STORAGE_KEY_REMINDER_TIME) || "08:00";
+    const savedTime = getSavedReminderTime();
     if (reminderTimeInput) {
       reminderTimeInput.value = savedTime;
     }
@@ -1610,60 +1697,126 @@
   }
 
   if (reminderTimeInput) {
-    reminderTimeInput.value = localStorage.getItem(STORAGE_KEY_REMINDER_TIME) || "08:00";
+    reminderTimeInput.value = getSavedReminderTime();
     reminderTimeInput.addEventListener("change", (e) => {
-      const val = e.target.value;
-      if (!val) return;
+      const val = normalizeReminderHourTime(e.target.value);
+      reminderTimeInput.value = val;
       localStorage.setItem(STORAGE_KEY_REMINDER_TIME, val);
       showToast(`⏰ Время напоминания сохранено: ${val}`);
       scheduleLocalReminder();
-
-      // Также отправляем тег в OneSignal для умной доставки
-      window.OneSignalDeferred.push(function (OneSignal) {
-        try {
-          if (OneSignal.User && OneSignal.User.addTag) {
-            OneSignal.User.addTag("reminder_time", val);
-          }
-        } catch (err) {}
-      });
+      syncOneSignalReminderTags(val);
+      updatePushNotificationUI();
     });
+  }
+
+  function setPushHint(htmlText) {
+    if (!pushPlatformHint) return;
+    if (!htmlText) {
+      pushPlatformHint.style.display = "none";
+      pushPlatformHint.innerHTML = "";
+    } else {
+      pushPlatformHint.innerHTML = htmlText;
+      pushPlatformHint.style.display = "block";
+    }
   }
 
   function updatePushNotificationUI() {
     if (!pushStatusText || !btnPushNotifications) return;
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      pushStatusText.textContent = "✓ Напоминания включены";
+    const nativePerm = typeof Notification !== "undefined" ? Notification.permission : "unsupported";
+    const isSubscribed = nativePerm === "granted" && (!oneSignalReady || oneSignalOptedIn);
+
+    if (isIosDevice() && !isStandaloneApp()) {
+      pushStatusText.textContent = "Как включить на iPhone";
+      btnPushNotifications.style.borderColor = "";
+      btnPushNotifications.style.color = "";
+      btnPushNotifications.style.background = "";
+      setPushHint("📱 <strong>На iPhone уведомления работают только из приложения на экране «Домой».</strong> Нажмите внизу Safari <strong>«Поделиться»</strong> ➔ <strong>«На экран “Домой”»</strong> и откройте иконку с экрана.");
+    } else if (oneSignalInitError && window.location.hostname === "karenkurs42-cmyk.github.io") {
+      pushStatusText.textContent = "Доступно на основном адресе";
+      btnPushNotifications.style.borderColor = "";
+      btnPushNotifications.style.color = "";
+      btnPushNotifications.style.background = "";
+      setPushHint("🌐 Для Push-уведомлений откройте сайт по основному адресу: <strong>svet-evangelia-bible.netlify.app</strong>");
+    } else if (nativePerm === "denied") {
+      pushStatusText.textContent = "Уведомления запрещены в настройках";
+      btnPushNotifications.style.borderColor = "#fca5a5";
+      btnPushNotifications.style.color = "#dc2626";
+      btnPushNotifications.style.background = "";
+      setPushHint("⚠️ Разрешение было отклонено. Чтобы включить, зайдите в <strong>Настройки телефона / браузера ➔ Уведомления</strong> и разрешите их для этого сайта.");
+    } else if (isSubscribed) {
+      pushStatusText.textContent = `✓ Напоминания включены (${getSavedReminderTime()})`;
       btnPushNotifications.style.borderColor = "var(--success)";
       btnPushNotifications.style.color = "var(--success)";
       btnPushNotifications.style.background = "var(--success-bg)";
+      setPushHint("");
     } else {
       pushStatusText.textContent = "Включить напоминания о чтении";
       btnPushNotifications.style.borderColor = "";
       btnPushNotifications.style.color = "";
       btnPushNotifications.style.background = "";
+      setPushHint("");
     }
     scheduleLocalReminder();
   }
 
   if (btnPushNotifications) {
     btnPushNotifications.addEventListener("click", () => {
-      const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID;
-      if (!appId) {
-        showToast("🔔 Оповещения будут активированы ближе к старту (1 декабря)");
+      if (isIosDevice() && !isStandaloneApp()) {
+        updatePushNotificationUI();
+        showToast("Сначала добавьте сайт «На экран “Домой”» в Safari");
         return;
       }
 
+      if (typeof Notification !== "undefined" && Notification.permission === "denied") {
+        updatePushNotificationUI();
+        showToast("Уведомления заблокированы — разрешите их в настройках телефона");
+        return;
+      }
+
+      const appId = localStorage.getItem(STORAGE_KEY_ONESIGNAL_APP_ID) || DEFAULT_ONESIGNAL_APP_ID;
+      if (!appId) {
+        showToast("🔔 Сервис уведомлений ещё не подключён");
+        return;
+      }
+
+      initOneSignal();
+      btnPushNotifications.disabled = true;
+      pushStatusText.textContent = "Подключаем...";
+
       window.OneSignalDeferred.push(async function (OneSignal) {
         try {
-          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-            showToast("🔔 Уведомления уже включены на этом устройстве!");
+          if (!oneSignalReady) {
+            if (window.location.hostname === "karenkurs42-cmyk.github.io") {
+              showToast("Для Push откройте svet-evangelia-bible.netlify.app");
+            } else {
+              showToast("Не удалось подключить уведомления. Попробуйте обновить страницу.");
+            }
             updatePushNotificationUI();
+            btnPushNotifications.disabled = false;
             return;
           }
-          await OneSignal.Slidedown.promptPush();
-          setTimeout(updatePushNotificationUI, 2000);
-        } catch (e) {
-          showToast("Запрос отправлен");
+
+          let granted = typeof Notification !== "undefined" && Notification.permission === "granted";
+          if (!granted && OneSignal.Notifications && OneSignal.Notifications.requestPermission) {
+            granted = await OneSignal.Notifications.requestPermission();
+          }
+
+          if (granted) {
+            if (OneSignal.User && OneSignal.User.PushSubscription && !OneSignal.User.PushSubscription.optedIn) {
+              await OneSignal.User.PushSubscription.optIn();
+            }
+            oneSignalOptedIn = Boolean(OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn);
+            syncOneSignalReminderTags();
+            showToast(`🔔 Напоминания включены на ${getSavedReminderTime()}!`);
+          } else {
+            showToast("Вы не разрешили отправку уведомлений");
+          }
+        } catch (err) {
+          console.warn("Push opt-in error:", err);
+          showToast("Не удалось включить уведомления на этом устройстве");
+        } finally {
+          btnPushNotifications.disabled = false;
+          updatePushNotificationUI();
         }
       });
     });
