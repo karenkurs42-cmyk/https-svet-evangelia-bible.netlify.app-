@@ -19,7 +19,7 @@
   const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
   const STORAGE_KEY_REMINDER_SLOT_SYNC = "svet_evangeliya_reminder_slot_sync";
 
-  const APP_VERSION = "2.8";
+  const APP_VERSION = "2.9";
   const SESSION_AUTO_RELOAD_KEY = "svet_evangeliya_auto_reload_ver";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
