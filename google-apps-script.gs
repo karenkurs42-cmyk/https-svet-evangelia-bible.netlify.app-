@@ -51,12 +51,23 @@ function doGet(e) {
   }
 }
 
-// Приём новых вопросов с сайта
+// Приём новых вопросов с сайта и регистрация выбранного времени уведомлений (HH:MM UTC)
 function doPost(e) {
   try {
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
     var data = JSON.parse(e.postData.contents);
 
+    // Регистрация точного времени уведомлений (часы и минуты) без записи в таблицу вопросов
+    if (data && data.action === "sync_reminder_slot") {
+      var utcTime = String(data.utcTime || "").trim();
+      if (/^\d{2}:\d{2}$/.test(utcTime)) {
+        registerReminderSlot_(utcTime);
+      }
+      return ContentService
+        .createTextOutput(JSON.stringify({ status: "success" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
     sheet.appendRow([
       data.timestamp || new Date().toLocaleString("ru-RU"),
       data.dayId || "",
@@ -76,10 +87,47 @@ function doPost(e) {
   }
 }
 
-// Расчёт текущего дня плана (1..549) по дате в часовом поясе Самары (UTC+4)
-function getCurrentPlanDayId_() {
-  var nowSamara = Utilities.formatDate(new Date(), "GMT+4", "yyyy-MM-dd");
-  var partsNow = nowSamara.split("-");
+function getActiveReminderSlots_() {
+  var props = PropertiesService.getScriptProperties();
+  var defaultSlot = DEFAULT_UTC_HOUR + ":00";
+  var raw = props.getProperty("ACTIVE_REMINDER_SLOTS");
+  var slots = [];
+  if (raw) {
+    try {
+      slots = JSON.parse(raw);
+    } catch (e) {
+      slots = [];
+    }
+  }
+  if (!Array.isArray(slots)) slots = [];
+  if (slots.indexOf(defaultSlot) === -1) {
+    slots.push(defaultSlot);
+  }
+  return slots;
+}
+
+function registerReminderSlot_(utcTime) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    var slots = getActiveReminderSlots_();
+    if (slots.indexOf(utcTime) === -1) {
+      if (slots.length >= 250) {
+        slots.shift();
+      }
+      slots.push(utcTime);
+      PropertiesService.getScriptProperties().setProperty("ACTIVE_REMINDER_SLOTS", JSON.stringify(slots));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Расчёт дня плана (1..549) по дате в часовом поясе Самары (UTC+4)
+function getPlanDayIdForDate_(dateObj) {
+  var targetDate = dateObj || new Date();
+  var samaraStr = Utilities.formatDate(targetDate, "GMT+4", "yyyy-MM-dd");
+  var partsNow = samaraStr.split("-");
   var partsStart = PLAN_START_DATE.split("-");
 
   var msNow = Date.UTC(Number(partsNow[0]), Number(partsNow[1]) - 1, Number(partsNow[2]));
@@ -89,6 +137,10 @@ function getCurrentPlanDayId_() {
   if (diffDays < 1) return 1;
   if (diffDays > PLAN_READINGS.length) return PLAN_READINGS.length;
   return diffDays;
+}
+
+function getCurrentPlanDayId_() {
+  return getPlanDayIdForDate_(new Date());
 }
 
 // Получение ключа авторизации OneSignal
@@ -125,45 +177,98 @@ function callOneSignalApi_(payload) {
   return JSON.parse(body);
 }
 
-// Основная функция авто-рассылки (запускается триггером каждые 15 минут)
+// Основная функция авто-рассылки с точностью до минуты (запускается триггером каждые 15 минут)
 function sendHourlyBibleReminders() {
   var now = new Date();
-  var utcDate = Utilities.formatDate(now, "UTC", "yyyy-MM-dd");
-  var utcHour = Utilities.formatDate(now, "UTC", "HH");
-
+  var nowMs = now.getTime();
   var props = PropertiesService.getScriptProperties();
-  var sentKey = "LAST_SENT_UTC_" + utcHour;
-  if (props.getProperty(sentKey) === utcDate) {
-    return; // В этот час сегодня уже отправляли
+
+  var sentMap = {};
+  var rawSent = props.getProperty("SENT_SLOTS_BY_DATE");
+  if (rawSent) {
+    try {
+      sentMap = JSON.parse(rawSent) || {};
+    } catch (e) {
+      sentMap = {};
+    }
   }
 
-  var dayId = getCurrentPlanDayId_();
-  var passage = PLAN_READINGS[dayId - 1] || ("День " + dayId);
+  // Оставляем историю отправок только за вчера, сегодня и завтра (UTC)
+  var todayUtcStr = Utilities.formatDate(now, "UTC", "yyyy-MM-dd");
+  var tomorrowUtcStr = Utilities.formatDate(new Date(nowMs + 86400000), "UTC", "yyyy-MM-dd");
+  var yesterdayUtcStr = Utilities.formatDate(new Date(nowMs - 86400000), "UTC", "yyyy-MM-dd");
+  var cleanSentMap = {};
+  if (sentMap[yesterdayUtcStr]) cleanSentMap[yesterdayUtcStr] = sentMap[yesterdayUtcStr];
+  if (sentMap[todayUtcStr]) cleanSentMap[todayUtcStr] = sentMap[todayUtcStr];
+  if (sentMap[tomorrowUtcStr]) cleanSentMap[tomorrowUtcStr] = sentMap[tomorrowUtcStr];
 
-  var filters = [
-    { field: "tag", key: "reminder_utc_hour", relation: "=", value: utcHour }
-  ];
+  var slots = getActiveReminderSlots_();
+  var datesToCheck = [todayUtcStr, tomorrowUtcStr];
+  var defaultSlot = DEFAULT_UTC_HOUR + ":00";
+  var updated = false;
 
-  // В 08:00 по Самаре (04:00 UTC) дополнительно охватываем старые подписки без тега времени
-  if (utcHour === DEFAULT_UTC_HOUR) {
-    filters.push({ operator: "OR" });
-    filters.push({ field: "tag", key: "reminder_utc_hour", relation: "not_exists" });
+  for (var d = 0; d < datesToCheck.length; d++) {
+    var dateStr = datesToCheck[d];
+    var dateParts = dateStr.split("-");
+    var yr = Number(dateParts[0]);
+    var mo = Number(dateParts[1]) - 1;
+    var dy = Number(dateParts[2]);
+    if (!cleanSentMap[dateStr]) cleanSentMap[dateStr] = [];
+
+    for (var s = 0; s < slots.length; s++) {
+      var slot = slots[s];
+      if (!/^\d{2}:\d{2}$/.test(slot)) continue;
+      if (cleanSentMap[dateStr].indexOf(slot) !== -1) continue;
+
+      var hm = slot.split(":");
+      var slotMs = Date.UTC(yr, mo, dy, Number(hm[0]), Number(hm[1]), 0);
+      var diffMinutes = (slotMs - nowMs) / 60000;
+
+      // Планируем слоты на ближайшие 30 минут вперёд (или догоняем в пределах 10 минут)
+      if (diffMinutes >= -10 && diffMinutes <= 30) {
+        var slotDateObj = new Date(slotMs);
+        var dayId = getPlanDayIdForDate_(slotDateObj);
+        var passage = PLAN_READINGS[dayId - 1] || ("День " + dayId);
+
+        var filters = [
+          { field: "tag", key: "reminder_utc_time", relation: "=", value: slot }
+        ];
+
+        // Для 08:00 по Самаре (04:00 UTC) поддерживаем старые подписки без тега минут
+        if (slot === defaultSlot) {
+          filters.push({ operator: "OR" });
+          filters.push({ field: "tag", key: "reminder_utc_time", relation: "not_exists" });
+          filters.push({ field: "tag", key: "reminder_utc_hour", relation: "=", value: DEFAULT_UTC_HOUR });
+          filters.push({ operator: "OR" });
+          filters.push({ field: "tag", key: "reminder_utc_time", relation: "not_exists" });
+          filters.push({ field: "tag", key: "reminder_utc_hour", relation: "not_exists" });
+        }
+
+        var title = "📖 День " + dayId + ": " + passage;
+        var message = "Время для чтения Библии! Откройте сегодняшний отрывок.";
+        var payload = {
+          app_id: ONESIGNAL_APP_ID,
+          target_channel: "push",
+          headings: { en: title, ru: title },
+          contents: { en: message, ru: message },
+          url: SITE_URL,
+          filters: filters
+        };
+
+        if (slotMs > nowMs + 5000) {
+          payload.send_after = slotDateObj.toISOString();
+        }
+
+        callOneSignalApi_(payload);
+        cleanSentMap[dateStr].push(slot);
+        updated = true;
+      }
+    }
   }
 
-  var title = "📖 День " + dayId + ": " + passage;
-  var message = "Время для чтения Библии! Откройте сегодняшний отрывок.";
-
-  var payload = {
-    app_id: ONESIGNAL_APP_ID,
-    target_channel: "push",
-    headings: { en: title, ru: title },
-    contents: { en: message, ru: message },
-    url: SITE_URL,
-    filters: filters
-  };
-
-  callOneSignalApi_(payload);
-  props.setProperty(sentKey, utcDate);
+  if (updated || rawSent !== JSON.stringify(cleanSentMap)) {
+    props.setProperty("SENT_SLOTS_BY_DATE", JSON.stringify(cleanSentMap));
+  }
 }
 
 // Запустите эту функцию ОДИН РАЗ (кнопка «Выполнить»), чтобы включить авто-рассылку

@@ -17,8 +17,9 @@
   const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
   const STORAGE_KEY_MY_QUESTIONS = "svet_evangeliya_my_questions";
   const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
+  const STORAGE_KEY_REMINDER_SLOT_SYNC = "svet_evangeliya_reminder_slot_sync";
 
-  const APP_VERSION = "2.7";
+  const APP_VERSION = "2.8";
   const SESSION_AUTO_RELOAD_KEY = "svet_evangeliya_auto_reload_ver";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
@@ -1556,32 +1557,63 @@
       window.navigator.standalone === true;
   }
 
-  function normalizeReminderHourTime(val) {
+  function normalizeReminderTime(val) {
     const parts = String(val || "08:00").split(":");
     const hourNum = parseInt(parts[0], 10);
+    const minNum = parseInt(parts[1], 10);
     const safeHour = isNaN(hourNum) ? 8 : Math.min(23, Math.max(0, hourNum));
-    return `${String(safeHour).padStart(2, "0")}:00`;
+    const safeMin = isNaN(minNum) ? 0 : Math.min(59, Math.max(0, minNum));
+    return `${String(safeHour).padStart(2, "0")}:${String(safeMin).padStart(2, "0")}`;
   }
 
   function getSavedReminderTime() {
     const raw = localStorage.getItem(STORAGE_KEY_REMINDER_TIME) || "08:00";
-    const normalized = normalizeReminderHourTime(raw);
+    const normalized = normalizeReminderTime(raw);
     if (raw !== normalized) {
       localStorage.setItem(STORAGE_KEY_REMINDER_TIME, normalized);
     }
     return normalized;
   }
 
-  function computeReminderUtcHour(timeStr) {
-    const parts = normalizeReminderHourTime(timeStr).split(":").map(Number);
+  function computeReminderUtcInfo(timeStr) {
+    const parts = normalizeReminderTime(timeStr).split(":").map(Number);
     const d = new Date();
-    d.setHours(parts[0], 0, 0, 0);
-    return String(d.getUTCHours()).padStart(2, "0");
+    d.setHours(parts[0], parts[1], 0, 0);
+    const utcHour = String(d.getUTCHours()).padStart(2, "0");
+    const utcMin = String(d.getUTCMinutes()).padStart(2, "0");
+    return {
+      utcTime: `${utcHour}:${utcMin}`,
+      utcHour
+    };
   }
 
-  function syncOneSignalReminderTags(explicitTime) {
-    const savedTime = explicitTime ? normalizeReminderHourTime(explicitTime) : getSavedReminderTime();
-    const utcHour = computeReminderUtcHour(savedTime);
+  function syncReminderSlotToScript(utcTime, force) {
+    const scriptUrl = localStorage.getItem(STORAGE_KEY_GOOGLE_SCRIPT) || DEFAULT_GOOGLE_SCRIPT_URL;
+    if (!scriptUrl || !utcTime) return;
+
+    const todayKey = `${utcTime}|${new Date().toISOString().slice(0, 10)}`;
+    if (!force && localStorage.getItem(STORAGE_KEY_REMINDER_SLOT_SYNC) === todayKey) {
+      return;
+    }
+
+    fetch(scriptUrl, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "sync_reminder_slot",
+        utcTime: utcTime
+      })
+    })
+      .then(() => {
+        localStorage.setItem(STORAGE_KEY_REMINDER_SLOT_SYNC, todayKey);
+      })
+      .catch(() => {});
+  }
+
+  function syncOneSignalReminderTags(explicitTime, forceSlotPing) {
+    const savedTime = explicitTime ? normalizeReminderTime(explicitTime) : getSavedReminderTime();
+    const utcInfo = computeReminderUtcInfo(savedTime);
 
     window.OneSignalDeferred.push(function (OneSignal) {
       try {
@@ -1592,13 +1624,16 @@
         }
         if (OneSignal.User.addTags) {
           OneSignal.User.addTags({
-            reminder_utc_hour: utcHour,
+            reminder_utc_time: utcInfo.utcTime,
+            reminder_utc_hour: utcInfo.utcHour,
             reminder_time: savedTime
           });
         } else if (OneSignal.User.addTag) {
-          OneSignal.User.addTag("reminder_utc_hour", utcHour);
+          OneSignal.User.addTag("reminder_utc_time", utcInfo.utcTime);
+          OneSignal.User.addTag("reminder_utc_hour", utcInfo.utcHour);
           OneSignal.User.addTag("reminder_time", savedTime);
         }
+        syncReminderSlotToScript(utcInfo.utcTime, Boolean(forceSlotPing));
       } catch (err) {
         console.warn("OneSignal tag sync:", err);
       }
@@ -1699,12 +1734,12 @@
   if (reminderTimeInput) {
     reminderTimeInput.value = getSavedReminderTime();
     reminderTimeInput.addEventListener("change", (e) => {
-      const val = normalizeReminderHourTime(e.target.value);
+      const val = normalizeReminderTime(e.target.value);
       reminderTimeInput.value = val;
       localStorage.setItem(STORAGE_KEY_REMINDER_TIME, val);
       showToast(`⏰ Время напоминания сохранено: ${val}`);
       scheduleLocalReminder();
-      syncOneSignalReminderTags(val);
+      syncOneSignalReminderTags(val, true);
       updatePushNotificationUI();
     });
   }
@@ -1806,7 +1841,7 @@
               await OneSignal.User.PushSubscription.optIn();
             }
             oneSignalOptedIn = Boolean(OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn);
-            syncOneSignalReminderTags();
+            syncOneSignalReminderTags(null, true);
             showToast(`🔔 Напоминания включены на ${getSavedReminderTime()}!`);
           } else {
             showToast("Вы не разрешили отправку уведомлений");
@@ -1896,6 +1931,9 @@
       verseHighlights = {};
       localStorage.removeItem(STORAGE_KEY_PROGRESS);
       localStorage.removeItem(STORAGE_KEY_HIGHLIGHTS);
+      for (let i = 1; i <= BIBLE_PLAN.length; i++) {
+        localStorage.removeItem(STORAGE_PREFIX_NOTES + i);
+      }
       updateOverallProgress();
       updateReadButtonState();
       renderDay(currentDayId);
@@ -2020,11 +2058,17 @@
     });
   }
 
-  // Автосинхронизация с календарем при возврате на вкладку
+  // Автосинхронизация с календарем при возврате на вкладку (не сбрасывает аудио/читалку, если день не сменился)
+  let lastTodayDayId = calculateTodayDayId();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
-      updateOverallProgress();
-      renderDay(currentDayId);
+      const freshTodayId = calculateTodayDayId();
+      if (freshTodayId !== lastTodayDayId) {
+        lastTodayDayId = freshTodayId;
+        renderDay(freshTodayId);
+      } else {
+        updateOverallProgress();
+      }
       scheduleLocalReminder();
       syncAnswersFromSheet();
       checkForAppUpdate({ manual: false });
