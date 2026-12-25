@@ -19,7 +19,7 @@
   const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
   const STORAGE_KEY_REMINDER_SLOT_SYNC = "svet_evangeliya_reminder_slot_sync";
 
-  const APP_VERSION = "2.10";
+  const APP_VERSION = "2.11";
   const SESSION_AUTO_RELOAD_KEY = "svet_evangeliya_auto_reload_ver";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
@@ -49,6 +49,30 @@
           icon: "✝️",
           label: "Ключевые темы:",
           text: "Суверенная власть Творца над всем творением, Божье провидение, завет и первое пророчество об искуплении (Быт. 3:15)."
+        }
+      ]
+    },
+    "Исход": {
+      bookName: "Исход",
+      title: "Введение в книгу Исход",
+      badge: "🌟 Новая книга Библии",
+      duration: "03:43",
+      src: "audio/exodus.m4a",
+      overview: [
+        {
+          icon: "📜",
+          label: "Автор и контекст:",
+          text: "Моисей записал книгу в пустыне — от египетского рабства до встречи народа у горы Синай."
+        },
+        {
+          icon: "🧭",
+          label: "Структура (3 части):",
+          text: "Выход из Египта (гл. 1–18), Закон и завет у Синая (гл. 19–24), Скиния и святое поклонение (гл. 25–40)."
+        },
+        {
+          icon: "✝️",
+          label: "Ключевые темы:",
+          text: "Верность Бога завету, суд над египетскими богами, Пасха как прообраз Христа (1 Кор. 5:7) и жизнь в святости."
         }
       ]
     }
