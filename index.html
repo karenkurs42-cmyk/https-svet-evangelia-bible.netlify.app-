@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.json?v=2">
-  <link rel="stylesheet" href="styles.css?v=2.12">
+  <link rel="stylesheet" href="styles.css?v=2.13">
 
   <!-- OneSignal Web Push SDK -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
@@ -32,6 +32,10 @@
       </div>
 
       <div class="header-actions">
+        <!-- All Community Questions & Answers -->
+        <button id="btnOpenAllQuestions" class="icon-btn" title="Все вопросы и ответы" aria-label="Все вопросы и ответы">
+          <span>💬</span>
+        </button>
         <!-- My Questions -->
         <button id="btnOpenMyQuestions" class="icon-btn my-questions-btn" title="Мои вопросы" aria-label="Мои вопросы">
           <span>📬</span>
@@ -258,6 +262,31 @@
     </nav>
   </div>
 
+  <!-- Modal: All Community Questions & Answers -->
+  <div class="modal-overlay" id="allQuestionsModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">💬 Вопросы и ответы</h3>
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Все вопросы участников плана чтения (публикуются без имён)</div>
+        </div>
+        <button class="icon-btn" id="btnCloseAllQuestions" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-search-wrap">
+        <input type="text" id="allQuestionsSearch" class="search-input" placeholder="Поиск по вопросу, ответу или номеру дня...">
+        <div class="archive-filter-row" id="allQuestionsFilterRow">
+          <button class="filter-pill active" data-filter="all">Все (<span id="countAllQTotal">0</span>)</button>
+          <button class="filter-pill pill-read" data-filter="answered">🟢 С ответом (<span id="countAllQAnswered">0</span>)</button>
+          <button class="filter-pill pill-missed" data-filter="waiting">⏳ Ждут ответа (<span id="countAllQWaiting">0</span>)</button>
+          <button class="filter-pill pill-today" data-filter="current_day">📖 День <span id="allQCurrentDayNum">1</span></button>
+        </div>
+      </div>
+      <div class="my-questions-body" id="allQuestionsList">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: My Questions -->
   <div class="modal-overlay" id="myQuestionsModal">
     <div class="modal-sheet">
@@ -289,7 +318,7 @@
         <div class="form-group" style="margin-top: 8px;">
           <label class="form-label" for="authorNameInput">Ваше имя (необязательно):</label>
           <input type="text" id="authorNameInput" class="form-input" placeholder="Оставьте пустым, если хотите задать анонимно">
-          <span class="form-helper">Вопрос будет отправлен анонимно или с вашим именем. Ответ появится в строке «Ответы на вопросы».</span>
+          <span class="form-helper">Ваше имя видно только тем, кто готовит ответы. В общем разделе «💬» вопросы и ответы публикуются без имён, а личный статус всегда доступен в «📬».</span>
         </div>
 
         <div class="form-group">
@@ -384,7 +413,7 @@
         <div class="form-group" style="margin-top: 10px;">
           <label class="form-label">Обновление приложения:</label>
           <div class="update-info-row">
-            <span id="appVersionText" style="font-size: 0.86rem; font-weight: 600; color: var(--text-main);">Версия 2.12</span>
+            <span id="appVersionText" style="font-size: 0.86rem; font-weight: 600; color: var(--text-main);">Версия 2.13</span>
             <span id="appUpdateStatusBadge" style="font-size: 0.78rem; color: var(--text-muted);">Актуальная версия</span>
           </div>
           <button id="btnCheckUpdate" type="button" class="nav-btn" style="width: 100%; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px;">
@@ -429,7 +458,7 @@
   <div class="toast" id="toastMessage">Сохранено</div>
 
   <!-- Scripts -->
-  <script src="plan-data.js?v=2.12"></script>
-  <script src="app.js?v=2.12"></script>
+  <script src="plan-data.js?v=2.13"></script>
+  <script src="app.js?v=2.13"></script>
 </body>
 </html>

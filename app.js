@@ -17,9 +17,10 @@
   const STORAGE_PREFIX_QUESTIONS = "svet_evangeliya_quest_day_";
   const STORAGE_KEY_MY_QUESTIONS = "svet_evangeliya_my_questions";
   const STORAGE_KEY_SHEET_ANSWERS = "svet_evangeliya_sheet_answers";
+  const STORAGE_KEY_SHEET_ALL_QUESTIONS = "svet_evangeliya_sheet_all_questions";
   const STORAGE_KEY_REMINDER_SLOT_SYNC = "svet_evangeliya_reminder_slot_sync";
 
-  const APP_VERSION = "2.12";
+  const APP_VERSION = "2.13";
   const SESSION_AUTO_RELOAD_KEY = "svet_evangeliya_auto_reload_ver";
 
   const DEFAULT_START_DATE = "2026-12-01"; // 1 декабря 2026 г.
@@ -175,6 +176,19 @@
   const myQuestionsList = document.getElementById("myQuestionsList");
   const myQuestionsCountShort = document.getElementById("myQuestionsCountShort");
   const myQuestionsBadge = document.getElementById("myQuestionsBadge");
+
+  // Все вопросы и ответы церкви
+  const allQuestionsModal = document.getElementById("allQuestionsModal");
+  const btnOpenAllQuestions = document.getElementById("btnOpenAllQuestions");
+  const btnCloseAllQuestions = document.getElementById("btnCloseAllQuestions");
+  const allQuestionsSearch = document.getElementById("allQuestionsSearch");
+  const allQuestionsFilterRow = document.getElementById("allQuestionsFilterRow");
+  const countAllQTotal = document.getElementById("countAllQTotal");
+  const countAllQAnswered = document.getElementById("countAllQAnswered");
+  const countAllQWaiting = document.getElementById("countAllQWaiting");
+  const allQCurrentDayNum = document.getElementById("allQCurrentDayNum");
+  const allQuestionsList = document.getElementById("allQuestionsList");
+  let currentAllQFilter = "all";
 
   // Кнопки дня
   const btnMarkRead = document.getElementById("btnMarkRead");
@@ -786,8 +800,8 @@
     const questionText = questionTextEdit.value.trim();
     const authorName = authorNameInput.value.trim() || "Анонимно";
 
-    if (!questionText) {
-      showToast("Пожалуйста, напишите ваш вопрос");
+    if (!isValidQuestionText(questionText)) {
+      showToast("Пожалуйста, напишите полный текст вашего вопроса");
       questionTextEdit.focus();
       return;
     }
@@ -845,6 +859,7 @@
           timestamp: Date.now(),
           viewed: false
         });
+        setTimeout(syncAnswersFromSheet, 1500);
       })
       .catch((err) => {
         console.error("Sheets send error:", err);
@@ -911,6 +926,11 @@
     }
   }
 
+  function isValidQuestionText(str) {
+    const trimmed = String(str || "").trim();
+    return trimmed.length >= 2 && /[а-яёa-z0-9]/i.test(trimmed);
+  }
+
   function getSheetAnswers() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_SHEET_ANSWERS);
@@ -918,6 +938,47 @@
     } catch (e) {
       return [];
     }
+  }
+
+  function getAllPublicQuestions() {
+    let rawList = [];
+    try {
+      const storedAll = localStorage.getItem(STORAGE_KEY_SHEET_ALL_QUESTIONS);
+      if (storedAll) {
+        rawList = JSON.parse(storedAll);
+      } else {
+        rawList = getSheetAnswers();
+      }
+    } catch (e) {
+      rawList = getSheetAnswers();
+    }
+    if (!Array.isArray(rawList)) return [];
+
+    const seen = new Set();
+    const cleaned = [];
+    rawList.forEach((item) => {
+      if (!item) return;
+      const dayId = parseInt(item.dayId, 10);
+      const qText = String(item.question || "").trim();
+      const ansText = String(item.answer || "").trim();
+      if (!dayId || dayId < 1 || dayId > BIBLE_PLAN.length) return;
+      if (!isValidQuestionText(qText)) return;
+
+      const dedupeKey = `${dayId}|${normalizeQuestionMatchText(qText)}|${normalizeQuestionMatchText(ansText)}`;
+      if (seen.has(dedupeKey)) return;
+      seen.add(dedupeKey);
+
+      const dayData = BIBLE_PLAN.find((d) => d.id === dayId);
+      cleaned.push({
+        dayId,
+        reading: String(item.reading || (dayData ? dayData.reading : "")).trim(),
+        question: qText,
+        answer: ansText
+      });
+    });
+
+    // Показываем свежие вопросы сверху
+    return cleaned.reverse();
   }
 
   function getAnswersForDay(dayId) {
@@ -937,11 +998,17 @@
       .then((data) => {
         if (data && data.status === "success" && Array.isArray(data.answers)) {
           localStorage.setItem(STORAGE_KEY_SHEET_ANSWERS, JSON.stringify(data.answers));
+          if (Array.isArray(data.allQuestions)) {
+            localStorage.setItem(STORAGE_KEY_SHEET_ALL_QUESTIONS, JSON.stringify(data.allQuestions));
+          }
           const dayData = BIBLE_PLAN.find((d) => d.id === currentDayId);
           if (dayData) renderAnswers(dayData);
           updateMyQuestionsUI();
           if (myQuestionsModal && myQuestionsModal.classList.contains("open")) {
             renderMyQuestionsModal();
+          }
+          if (allQuestionsModal && allQuestionsModal.classList.contains("open")) {
+            renderAllQuestionsModal();
           }
         }
       })
@@ -1152,6 +1219,141 @@
   if (myQuestionsModal) {
     myQuestionsModal.addEventListener("click", (e) => {
       if (e.target === myQuestionsModal) closeMyQuestionsModal();
+    });
+  }
+
+  // ==========================================================================
+  // «💬 Вопросы и ответы» (Общий список всех непустых вопросов участников)
+  // ==========================================================================
+  function renderAllQuestionsModal() {
+    if (!allQuestionsList) return;
+    const allItems = getAllPublicQuestions();
+    const answeredCount = allItems.filter((item) => item.answer.length > 0).length;
+    const waitingCount = allItems.length - answeredCount;
+
+    if (countAllQTotal) countAllQTotal.textContent = allItems.length;
+    if (countAllQAnswered) countAllQAnswered.textContent = answeredCount;
+    if (countAllQWaiting) countAllQWaiting.textContent = waitingCount;
+    if (allQCurrentDayNum) allQCurrentDayNum.textContent = currentDayId;
+
+    const term = allQuestionsSearch ? allQuestionsSearch.value.trim().toLowerCase() : "";
+    const filtered = allItems.filter((item) => {
+      const hasAnswer = item.answer.length > 0;
+      if (currentAllQFilter === "answered" && !hasAnswer) return false;
+      if (currentAllQFilter === "waiting" && hasAnswer) return false;
+      if (currentAllQFilter === "current_day" && item.dayId !== currentDayId) return false;
+
+      if (!term) return true;
+      return (
+        item.question.toLowerCase().includes(term) ||
+        item.answer.toLowerCase().includes(term) ||
+        item.reading.toLowerCase().includes(term) ||
+        `день ${item.dayId}`.includes(term) ||
+        String(item.dayId) === term
+      );
+    });
+
+    if (allItems.length === 0) {
+      allQuestionsList.innerHTML = `
+        <div class="my-questions-empty">
+          <span class="my-questions-empty-icon">💬</span>
+          <h4>Пока нет заданных вопросов</h4>
+          <p>Когда участники зададут вопросы по ходу чтения, они появятся в этом разделе.</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (filtered.length === 0) {
+      allQuestionsList.innerHTML = `
+        <div class="my-questions-empty">
+          <span class="my-questions-empty-icon">🔍</span>
+          <h4>Ничего не найдено</h4>
+          <p>Попробуйте изменить фильтр или поисковый запрос.</p>
+        </div>
+      `;
+      return;
+    }
+
+    let html = "";
+    filtered.forEach((item) => {
+      const hasAnswer = item.answer.length > 0;
+      const statusClass = hasAnswer ? "status-ready" : "status-waiting";
+      const statusIcon = hasAnswer ? "🟢" : "⏳";
+      const statusText = hasAnswer ? "Ответ готов" : "Ждет ответа";
+
+      html += `
+        <div class="my-q-card ${hasAnswer ? "is-answered" : ""}">
+          <div class="my-q-top">
+            <span class="my-q-day-badge">День ${item.dayId}${item.reading ? " • " + escapeHtml(item.reading) : ""}</span>
+            <span class="status-chip ${statusClass}">${statusIcon} ${statusText}</span>
+          </div>
+          <div class="my-q-text">«${escapeHtml(item.question)}»</div>
+      `;
+
+      if (hasAnswer) {
+        html += `
+          <div class="my-q-answer-box">
+            <div class="my-q-answer-title">💡 Ответ:</div>
+            <div class="my-q-answer-content">${escapeHtml(item.answer)}</div>
+          </div>
+        `;
+      } else {
+        html += `
+          <div class="my-q-waiting-hint">
+            ⏳ Вопрос принят. Ответ появится здесь после публикации.
+          </div>
+        `;
+      }
+
+      html += `
+          <div class="my-q-footer" style="justify-content: flex-end;">
+            <button class="btn-jump-day" data-allq-jump-day="${item.dayId}">К Дню ${item.dayId} ➔</button>
+          </div>
+        </div>
+      `;
+    });
+
+    allQuestionsList.innerHTML = html;
+
+    allQuestionsList.querySelectorAll("[data-allq-jump-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const day = parseInt(btn.getAttribute("data-allq-jump-day"), 10);
+        closeAllQuestionsModal();
+        renderDay(day);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+  }
+
+  function openAllQuestionsModal() {
+    renderAllQuestionsModal();
+    if (allQuestionsModal) allQuestionsModal.classList.add("open");
+    syncAnswersFromSheet();
+  }
+
+  function closeAllQuestionsModal() {
+    if (allQuestionsModal) allQuestionsModal.classList.remove("open");
+  }
+
+  if (btnOpenAllQuestions) btnOpenAllQuestions.addEventListener("click", openAllQuestionsModal);
+  if (btnCloseAllQuestions) btnCloseAllQuestions.addEventListener("click", closeAllQuestionsModal);
+  if (allQuestionsModal) {
+    allQuestionsModal.addEventListener("click", (e) => {
+      if (e.target === allQuestionsModal) closeAllQuestionsModal();
+    });
+  }
+  if (allQuestionsSearch) {
+    allQuestionsSearch.addEventListener("input", renderAllQuestionsModal);
+  }
+  if (allQuestionsFilterRow) {
+    allQuestionsFilterRow.querySelectorAll(".filter-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        allQuestionsFilterRow.querySelectorAll(".filter-pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentAllQFilter = btn.getAttribute("data-filter") || "all";
+        renderAllQuestionsModal();
+      });
     });
   }
 

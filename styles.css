@@ -178,20 +178,20 @@ body {
     gap: 8px;
   }
   .header-logo-img {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
   }
   .header-title {
-    font-size: 1.1rem;
+    font-size: 1.02rem;
   }
   .header-subtitle {
-    font-size: 0.74rem;
+    font-size: 0.71rem;
   }
   .icon-btn {
-    width: 36px;
-    height: 36px;
-    font-size: 0.95rem;
+    width: 33px;
+    height: 33px;
+    font-size: 0.9rem;
   }
   .header-actions {
     gap: 4px;
